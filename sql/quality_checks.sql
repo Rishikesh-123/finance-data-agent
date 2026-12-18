@@ -1,0 +1,6 @@
+-- TODO (you): each query should return 0 rows when the data is healthy.
+-- Ideas:
+--   * duplicate (company, period, metric) rows
+--   * negative revenue
+--   * Q1+Q2+Q3+Q4 revenue that doesn't tie to the 10-K annual total (within 0.5%)
+--   * companies with gaps in their quarter sequence

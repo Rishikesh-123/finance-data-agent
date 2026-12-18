@@ -1,0 +1,8 @@
+-- TODO (you): design 3 to 5 tables with keys. A starting idea, not the answer:
+--
+--   companies(company_id PK, ticker UNIQUE, name, cik, sector)
+--   periods(period_id PK, fiscal_year, fiscal_quarter, period_end)
+--   financials(company_id FK, period_id FK, metric, value_usd, source_tag, filed,
+--              PRIMARY KEY (company_id, period_id, metric))
+--
+-- Be ready to explain each key and how the tables join.

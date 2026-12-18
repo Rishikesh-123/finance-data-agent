@@ -1,0 +1,5 @@
+-- TODO (you): write these views yourself.
+-- 1. v_revenue_by_quarter : ticker, fiscal_year, fiscal_quarter, revenue
+-- 2. v_margins            : gross margin and operating margin per company and quarter
+-- 3. v_yoy_growth         : revenue growth versus the same quarter last year (hint: LAG)
+-- 4. v_rankings           : top and bottom companies by latest-quarter growth
