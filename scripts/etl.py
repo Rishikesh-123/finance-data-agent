@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import CLEAN_DIR, COMPANIES, DB_PATH, METRIC_TAGS, RAW_DIR  # noqa: E402
+from config import CLEAN_DIR, COMPANIES, DB_PATH, METRIC_TAGS, RAW_DIR, ROOT   # noqa: E402
 
 
 def extract(ticker: str) -> pd.DataFrame:
@@ -55,25 +55,54 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     df=df.sort_values("filed")
     df=df.drop_duplicates(subset=["ticker", "metric", "start", "end"], keep="last")
     quarters = df[(df["days"] >= 80) & (df["days"] <= 100)]
-    years = df[(df["days"] >= 350) & (df["days"] <= 380)]
+    years = df[(df["days"] >= 350) & (df["days"] <= 380) & (df["form"] == "10-K")]
     new_rows = []
     for _, y in years.iterrows():
         q = quarters[(quarters["ticker"] == y["ticker"]) & (quarters["metric"] == y["metric"]) & (quarters["start"] >= y["start"]) & (quarters["end"] <= y["end"])]
-        if len(q) == 3:
+        if len(q) == 3 and q["end"].max() < y["end"]:
             row = y.copy()
             row["start"] = q["end"].max() + pd.Timedelta(days=1)
             row["val"] = y["val"] - q["val"].sum()
             row["days"] = (y["end"] - row["start"]).days
             row["fp"] = "Q4"
             new_rows.append(row)
-    return pd.concat([quarters, pd.DataFrame(new_rows)], ignore_index=True)
+    result = pd.concat([quarters, pd.DataFrame(new_rows)], ignore_index=True)
+    result = result.sort_values("filed")
+    result = result.drop_duplicates(subset=["ticker", "metric", "end"], keep="last")
+    return result
     
 
 
 
 def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
     """TODO (you): run sql/schema.sql, then insert rows into your tables."""
-    raise NotImplementedError
+    conn.executescript(
+    "DROP TABLE IF EXISTS financials;"
+    "DROP TABLE IF EXISTS metrics;"
+    "DROP TABLE IF EXISTS companies;"
+)
+    conn.executescript((ROOT / "sql" / "schema.sql").read_text())
+    for ticker in COMPANIES:
+        name = json.loads((RAW_DIR / f"{ticker}.json").read_text())["entityName"]
+        conn.execute("INSERT INTO companies (ticker, name) VALUES (?, ?)", (ticker, name))
+    for metric in METRIC_TAGS:
+        conn.execute("INSERT INTO metrics (metric_name) VALUES (?)", (metric,))
+    company_ids=dict(conn.execute("SELECT ticker, company_id FROM companies"))
+    metric_ids=dict(conn.execute("SELECT metric_name, metric_id FROM metrics"))
+    rows=[]
+    for r in df.itertuples():
+        rows.append((
+            company_ids[r.ticker],
+            metric_ids[r.metric],
+            r.start.strftime("%Y-%m-%d"),
+            r.end.strftime("%Y-%m-%d"),
+            int(r.val),
+            r.tag,
+            r.filed.strftime("%Y-%m-%d"),
+    ))
+    conn.executemany("INSERT INTO financials VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+
+    
 
 
 def main() -> None:
