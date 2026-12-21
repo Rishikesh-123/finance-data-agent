@@ -47,7 +47,28 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     - Several tags can mean "revenue". Pick one per company and period.
     - Missing values: decide what to drop or leave as NULL, and why.
     """
-    raise NotImplementedError
+    df = df.copy()
+    df["start"] = pd.to_datetime(df["start"])
+    df["end"] = pd.to_datetime(df["end"])
+    df["filed"] = pd.to_datetime(df["filed"])
+    df["days"] = (df["end"] - df["start"]).dt.days
+    df=df.sort_values("filed")
+    df=df.drop_duplicates(subset=["ticker", "metric", "start", "end"], keep="last")
+    quarters = df[(df["days"] >= 80) & (df["days"] <= 100)]
+    years = df[(df["days"] >= 350) & (df["days"] <= 380)]
+    new_rows = []
+    for _, y in years.iterrows():
+        q = quarters[(quarters["ticker"] == y["ticker"]) & (quarters["metric"] == y["metric"]) & (quarters["start"] >= y["start"]) & (quarters["end"] <= y["end"])]
+        if len(q) == 3:
+            row = y.copy()
+            row["start"] = q["end"].max() + pd.Timedelta(days=1)
+            row["val"] = y["val"] - q["val"].sum()
+            row["days"] = (y["end"] - row["start"]).days
+            row["fp"] = "Q4"
+            new_rows.append(row)
+    return pd.concat([quarters, pd.DataFrame(new_rows)], ignore_index=True)
+    
+
 
 
 def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
