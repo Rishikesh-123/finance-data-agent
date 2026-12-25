@@ -6,3 +6,4 @@ data/raw/*.json
 data/clean/*.csv
 *.db
 .pytest_cache/
+outputs/
