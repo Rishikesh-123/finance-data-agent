@@ -46,3 +46,8 @@ def test_readonly_connection_blocks_writes(tmp_path):
     conn = readonly_connection(db)
     with pytest.raises(sqlite3.OperationalError):
         conn.execute("INSERT INTO t VALUES (1)")
+
+
+def test_keeps_a_smaller_limit():
+    out = validate_sql("SELECT * FROM financials LIMIT 5", row_limit=50)
+    assert out.endswith("LIMIT 5")
