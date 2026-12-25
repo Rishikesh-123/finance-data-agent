@@ -46,3 +46,28 @@ def test_readonly_connection_blocks_writes(tmp_path):
     conn = readonly_connection(db)
     with pytest.raises(sqlite3.OperationalError):
         conn.execute("INSERT INTO t VALUES (1)")
+
+
+# Extra cases added after the first 14: tricks that a naive keyword filter would miss.
+def test_rejects_function_that_loads_code():
+    with pytest.raises(UnsafeSQLError):
+        validate_sql("SELECT load_extension('evil')")
+
+
+def test_semicolon_inside_a_string_is_not_a_second_statement():
+    out = validate_sql("SELECT 'a;b' AS x")
+    assert "limit" in out.lower()
+
+
+def test_keyword_inside_a_column_name_is_fine():
+    assert "limit" in validate_sql("SELECT ticker AS drop_me FROM companies").lower()
+
+
+def test_union_gets_a_limit_too():
+    out = validate_sql("SELECT ticker FROM companies UNION SELECT ticker FROM companies", row_limit=10)
+    assert "limit 10" in out.lower()
+
+
+def test_small_limit_is_kept():
+    out = validate_sql("SELECT * FROM financials LIMIT 5", row_limit=50)
+    assert "limit 5" in out.lower()

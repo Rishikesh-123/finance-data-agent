@@ -1,0 +1,22 @@
+[
+  {"question": "What was each company's revenue by quarter in 2025?",
+   "sql": "SELECT ticker, period_end, revenue FROM v_revenue_by_quarter WHERE period_end >= '2025-01-01' AND period_end < '2026-01-01' ORDER BY ticker, period_end"},
+  {"question": "Which company had the highest operating margin last quarter?",
+   "sql": "SELECT ticker, period_end, operating_margin_pct FROM v_latest_rank ORDER BY operating_margin_pct DESC"},
+  {"question": "Which company grew revenue fastest last quarter?",
+   "sql": "SELECT ticker, period_end, yoy_growth_pct FROM v_latest_rank ORDER BY yoy_growth_pct DESC"},
+  {"question": "Show Apple's revenue for the last 12 quarters",
+   "sql": "SELECT period_end, revenue FROM v_revenue_by_quarter WHERE ticker = 'AAPL' ORDER BY period_end DESC LIMIT 12"},
+  {"question": "How has Nvidia's gross margin changed over the last 12 quarters?",
+   "sql": "SELECT period_end, gross_margin_pct FROM v_margins WHERE ticker = 'NVDA' ORDER BY period_end DESC LIMIT 12"},
+  {"question": "Rank the six companies by growth and margins in their latest quarter",
+   "sql": "SELECT ticker, period_end, yoy_growth_pct, growth_rank, operating_margin_pct, op_margin_rank FROM v_latest_rank ORDER BY growth_rank"},
+  {"question": "Show Microsoft's net income for the last 8 quarters",
+   "sql": "SELECT period_end, net_income FROM v_quarterly WHERE ticker = 'MSFT' ORDER BY period_end DESC LIMIT 8"},
+  {"question": "In which quarters did Amazon's revenue grow more than 20 percent over the year before?",
+   "sql": "SELECT period_end, revenue, yoy_growth_pct FROM v_growth WHERE ticker = 'AMZN' AND yoy_growth_pct > 20 ORDER BY period_end"},
+  {"question": "What was each company's average gross margin in 2025?",
+   "sql": "SELECT ticker, ROUND(AVG(gross_margin_pct), 1) AS avg_gross_margin_pct FROM v_margins WHERE period_end >= '2025-01-01' AND period_end < '2026-01-01' GROUP BY ticker ORDER BY avg_gross_margin_pct DESC"},
+  {"question": "What was each company's biggest revenue quarter ever?",
+   "sql": "SELECT ticker, MAX(revenue) AS biggest_quarter_revenue FROM v_revenue_by_quarter GROUP BY ticker ORDER BY biggest_quarter_revenue DESC"}
+]
