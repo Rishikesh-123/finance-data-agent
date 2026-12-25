@@ -41,3 +41,19 @@ SELECT ticker, period_end, revenue,
     / LAG(revenue, 4) OVER (PARTITION BY ticker ORDER BY period_end), 1) AS yoy_growth_pct
 FROM v_quarterly
 WHERE revenue IS NOT NULL;
+
+DROP VIEW IF EXISTS v_latest_rank;
+CREATE VIEW v_latest_rank AS
+WITH latest AS (
+  SELECT ticker, MAX(period_end) AS period_end
+  FROM v_growth
+  WHERE yoy_growth_pct IS NOT NULL
+  GROUP BY ticker
+)
+SELECT g.ticker, g.period_end, g.revenue, g.yoy_growth_pct,
+       m.gross_margin_pct, m.operating_margin_pct,
+       RANK() OVER (ORDER BY g.yoy_growth_pct DESC) AS growth_rank,
+       RANK() OVER (ORDER BY m.operating_margin_pct DESC) AS op_margin_rank
+FROM latest l
+JOIN v_growth g ON g.ticker = l.ticker AND g.period_end = l.period_end
+JOIN v_margins m ON m.ticker = g.ticker AND m.period_end = g.period_end;
