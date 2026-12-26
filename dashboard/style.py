@@ -101,6 +101,8 @@ section[data-testid="stSidebar"] > div {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
+    margin-top: 1.25rem;
+    margin-bottom: 1.25rem;
 }
 @media (max-width: 960px) {
     .takeaways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -151,6 +153,7 @@ section[data-testid="stSidebar"] > div {
     border-radius: 12px;
     padding: 14px 16px;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1.5rem;
 }
 .kpi-top {
     display: flex;
