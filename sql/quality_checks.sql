@@ -6,7 +6,7 @@
 --   * companies with gaps in their quarter sequence
 
 -- Check 1: missing quarters. Two neighbouring quarters more than 110 days apart means one is missing.
--- Known result: 6 rows, one per company (documented in the README limits).
+-- Known result: 5 rows (AAPL, AMZN, GOOGL, META, NVDA): the SEC data really lacks those quarters. Microsoft used to be a 6th row until clean() was fixed to filter 10-K years before removing duplicates.
 SELECT ticker, prev_end, period_end, CAST(days_between AS INTEGER) AS days
 FROM (
   SELECT ticker, period_end,
