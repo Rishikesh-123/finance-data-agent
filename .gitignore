@@ -7,3 +7,5 @@ data/clean/*.csv
 *.db
 .pytest_cache/
 outputs/
+.agents/
+.claude/
