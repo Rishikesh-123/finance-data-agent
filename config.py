@@ -4,6 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 RAW_DIR = ROOT / "data" / "raw"
 CLEAN_DIR = ROOT / "data" / "clean"
+# The SEC facts that finance.db was built from. Committed, so the tests can compare the two.
+SEC_FACTS_PATH = ROOT / "data" / "sec_facts.csv"
 DB_PATH = ROOT / "finance.db"
 CHART_DIR = ROOT / "outputs" / "charts"
 
