@@ -1,6 +1,8 @@
 """Shared company colours, names, CSS, and reusable SaaS-style layout helpers."""
 
 import html
+from datetime import date
+
 import streamlit as st
 
 GITHUB_URL = "https://github.com/Rishikesh-123/finance-data-agent"
@@ -15,15 +17,17 @@ NAMES = {
     "NVDA": "Nvidia",
 }
 
-# One consistent colour per company, used on every chart and card.
+# One consistent colour per company, used on every chart and card. Picked so that any two still
+# look different to people with the common kinds of colour blindness.
 COLORS = {
-    "AAPL": "#475569",   # slate
+    "AAPL": "#1e293b",   # near black
     "MSFT": "#2563eb",   # blue
-    "GOOGL": "#d97706",  # amber
-    "AMZN": "#ea580c",   # orange
-    "META": "#7c3aed",   # purple
-    "NVDA": "#16a34a",   # green
+    "GOOGL": "#ec4899",  # pink
+    "AMZN": "#c2790a",   # amber
+    "META": "#86198f",   # purple
+    "NVDA": "#166534",   # green
 }
+NAME_COLORS = {NAMES[ticker]: color for ticker, color in COLORS.items()}
 
 # Balanced SaaS analytics CSS: crisp cards, clean 1rem rhythm, no dead top gap, not cramped.
 CSS_RULES = """
@@ -49,6 +53,11 @@ footer { visibility: hidden; }
 /* Consistent, breathable spacing between stacked elements */
 [data-testid="stVerticalBlock"] {
     gap: 1rem;
+}
+
+/* Streamlit pulls the next element up over custom HTML. Undo that, so nothing touches. */
+[data-testid="stMarkdownContainer"]:has(> .hero, > .data-note, > .headline, > .kpi-strip, > .info-card, .section-heading) {
+    margin-bottom: 0;
 }
 
 section[data-testid="stSidebar"] > div {
@@ -100,74 +109,30 @@ section[data-testid="stSidebar"] > div {
 .data-note {
     color: #475569;
     font-size: 0.85rem;
-    margin-top: 1rem;
 }
 
-/* Key-takeaways strip: 4 clean, airy cards */
-.takeaways {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-    margin-top: 1.25rem;
-    margin-bottom: 1.25rem;
-}
-@media (max-width: 960px) {
-    .takeaways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.takeaway-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-left: 3px solid var(--accent, #2563eb);
-    border-radius: 12px;
-    padding: 14px 16px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-}
-.takeaway-label {
-    color: #64748b;
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-.takeaway-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 8px;
-    margin-top: 6px;
-}
-.takeaway-value {
+/* The headline sentence on Overview, and the answer sentence on Ask the agent */
+.headline {
     color: #0f172a;
-    font-size: 1.05rem;
-    font-weight: 700;
-}
-.takeaway-metric {
-    color: var(--accent, #2563eb);
-    font-size: 0.92rem;
-    font-weight: 700;
-}
-.takeaway-detail {
-    color: #64748b;
-    font-size: 0.78rem;
-    margin-top: 4px;
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.5;
+    margin: 0 !important;
 }
 
-/* Company KPI cards: one grid whose column count follows the space it really has
+/* Company cards: one grid whose column count follows the space it really has
    (the sidebar takes some), so a value like $201.9B never has to split. */
 .kpi-strip {
     container-type: inline-size;
-    margin-bottom: 1.5rem;
 }
 .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
 }
-@container (max-width: 1000px) {
-    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container (max-width: 480px) {
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (max-width: 640px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi-card { padding: 12px; }
 }
 .kpi-card {
     background: #ffffff;
@@ -190,7 +155,7 @@ section[data-testid="stSidebar"] > div {
 }
 .kpi-ticker {
     font-size: 0.7rem;
-    color: #64748b;
+    color: #475569;
     background: #f1f5f9;
     padding: 2px 6px;
     border-radius: 5px;
@@ -203,6 +168,7 @@ section[data-testid="stSidebar"] > div {
     line-height: 1.25;
     white-space: nowrap;
 }
+.kpi-value small { font-size: 0.74rem; font-weight: 500; color: #475569; }
 .kpi-delta {
     display: inline-block;
     font-size: 0.74rem;
@@ -217,14 +183,19 @@ section[data-testid="stSidebar"] > div {
     background: #fef2f2;
     color: #b91c1c;
 }
-.kpi-date {
-    font-size: 0.72rem;
-    color: #94a3b8;
+.kpi-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: #475569;
     margin-top: 6px;
 }
+.kpi-delta + .kpi-line { margin-top: 10px; }
+.kpi-line strong { color: #0f172a; }
 
 /* White bordered panel look for chart containers and tables */
-div[data-testid="stVerticalBlockBorderWrapper"] {
+[class*="st-key-panel_"] {
     background: #ffffff;
     border: 1px solid #e2e8f0 !important;
     border-radius: 14px !important;
@@ -241,24 +212,35 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
+/* Streamlit's own small text and links are too pale to read easily */
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+    color: #475569;
+    opacity: 1;
+}
+[data-testid="stCaptionContainer"] a { color: #1d4ed8 !important; }
+[data-testid="stButtonGroup"] button[aria-pressed="true"] p { color: #1d4ed8 !important; }
+
+[data-testid="stMetricValue"] { font-size: 1.4rem; font-weight: 700; }
+
 /* Section and panel titles */
+.section-heading, .panel-title { padding: 0 !important; }
 .section-heading {
-    font-size: 0.8rem;
-    font-weight: 700;
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
     color: #475569;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    margin: 0.4rem 0 0 0;
+    margin: 0.4rem 0 0 0 !important;
 }
 .panel-title {
-    font-size: 0.98rem;
-    font-weight: 700;
+    font-size: 0.98rem !important;
+    font-weight: 700 !important;
     color: #0f172a;
-    margin: 0;
+    margin: 0 !important;
 }
 .panel-sub {
     font-size: 0.8rem;
-    color: #64748b;
+    color: #475569;
     margin: 2px 0 10px 0;
 }
 
@@ -271,9 +253,11 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     height: 100%;
 }
-.info-card h3 {
+.info-card h2, .info-card h3 {
     margin: 0 0 0.45rem 0;
+    padding: 0;
     font-size: 0.96rem;
+    font-weight: 700;
     color: #0f172a;
 }
 .info-card p {
@@ -305,7 +289,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     flex-wrap: wrap;
     gap: 8px;
     font-size: 0.8rem;
-    color: #64748b;
+    color: #475569;
 }
 .app-footer a {
     color: #2563eb;
@@ -340,62 +324,75 @@ def hero(title: str, subtitle: str, tag: str = "SEC Filings Analytics") -> None:
     )
 
 
-def data_note(as_of: str, first_end: str, last_end: str) -> None:
-    """Say how fresh the data is, right under the header bar."""
-    st.markdown(
-        f'<div class="data-note"><strong>Data as of {html.escape(as_of)}</strong>, the newest SEC filing loaded. '
-        f"Latest quarters ended between {html.escape(first_end)} and {html.escape(last_end)}, "
-        "because fiscal calendars differ.</div>",
-        unsafe_allow_html=True,
+def nice_date(iso: str) -> str:
+    """2026-09-30 becomes Sep 30, 2026."""
+    day = date.fromisoformat(iso)
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+def data_note(text: str) -> None:
+    """A small line under the header bar, such as how fresh the data is."""
+    st.markdown(f'<div class="data-note">{html.escape(text)}</div>', unsafe_allow_html=True)
+
+
+def headline(text: str) -> None:
+    """One plain sentence that says what the page or the answer shows."""
+    text = " ".join(text.split())  # a blank line would end the HTML block early
+    st.markdown(f'<p class="headline">{html.escape(text)}</p>', unsafe_allow_html=True)
+
+
+def panel(name: str):
+    """A white card. The name must be different for every card on a page: the CSS finds cards by it."""
+    return st.container(border=True, key=f"panel_{name}")
+
+
+def show_chart(fig, key: str) -> None:
+    """Draw a chart the same way everywhere: readable text, no toolbar over the data, no zoom by accident."""
+    ink, grid = "#475569", "#e2e8f0"
+    fig.update_layout(
+        font_color=ink,
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        dragmode=False,
+        legend_font_color=ink,
     )
+    axis = dict(fixedrange=True, gridcolor=grid, zerolinecolor="#94a3b8", tickfont_color=ink, title_font_color=ink)
+    fig.update_xaxes(**axis)
+    fig.update_yaxes(**axis)
+    st.plotly_chart(fig, width="stretch", key=key, config={"displayModeBar": False})
 
 
 def panel_header(title: str, subtitle: str = "") -> None:
     """Title/subtitle header inside a white dashboard card."""
     sub_html = f'<div class="panel-sub">{html.escape(subtitle)}</div>' if subtitle else ""
-    st.markdown(f'<div class="panel-title">{html.escape(title)}</div>{sub_html}', unsafe_allow_html=True)
+    st.markdown(f'<h2 class="panel-title">{html.escape(title)}</h2>{sub_html}', unsafe_allow_html=True)
 
 
-def takeaways_strip(items: list[dict]) -> None:
-    """Render a 4-card key-takeaways strip computed from real data.
-
-    Each item needs: label, value, metric, detail, color.
-    """
-    cards = []
-    for item in items:
-        color = item.get("color", "#2563eb")
-        cards.append(
-            f'<div class="takeaway-card" style="--accent:{color}">'
-            f'<div class="takeaway-label">{html.escape(str(item["label"]))}</div>'
-            f'<div class="takeaway-row">'
-            f'<span class="takeaway-value">{html.escape(str(item["value"]))}</span>'
-            f'<span class="takeaway-metric">{html.escape(str(item["metric"]))}</span>'
-            f"</div>"
-            f'<div class="takeaway-detail">{html.escape(str(item["detail"]))}</div>'
-            f"</div>"
-        )
-    st.markdown(f'<div class="takeaways">{"".join(cards)}</div>', unsafe_allow_html=True)
+def section_heading(text: str) -> None:
+    st.markdown(f'<h2 class="section-heading">{html.escape(text)}</h2>', unsafe_allow_html=True)
 
 
 def kpi_strip(items: list[dict]) -> None:
-    """Render the company KPI cards in one grid, each with its company's colour accent.
+    """Render the company cards in one grid, each with its company's colour accent.
 
-    Each item needs: company, ticker, value, delta_text, is_positive, period_end.
+    Each item needs: company, ticker, value, delta_text, is_positive, lines (pairs of label and figure).
     """
     cards = []
     for item in items:
-        color = COLORS.get(item["ticker"], "#2563eb")
         delta_class = "kpi-delta" if item["is_positive"] else "kpi-delta neg"
+        lines = "".join(
+            f'<div class="kpi-line"><span>{html.escape(name)}</span><strong>{html.escape(figure)}</strong></div>'
+            for name, figure in item["lines"]
+        )
         cards.append(
-            f'<div class="kpi-card" style="--accent:{color}">'
+            f'<div class="kpi-card" style="--accent:{COLORS.get(item["ticker"], "#2563eb")}">'
             f'<div class="kpi-top">'
             f'<span class="kpi-company">{html.escape(item["company"])}</span>'
             f'<span class="kpi-ticker">{html.escape(item["ticker"])}</span>'
             f"</div>"
-            f'<div class="kpi-value">{html.escape(item["value"])}</div>'
+            f'<div class="kpi-value">{html.escape(item["value"])} <small>revenue</small></div>'
             f'<span class="{delta_class}">{html.escape(item["delta_text"])}</span>'
-            f'<div class="kpi-date">Ended {html.escape(item["period_end"])}</div>'
-            f"</div>"
+            f"{lines}</div>"
         )
     st.markdown(
         f'<div class="kpi-strip"><div class="kpi-grid">{"".join(cards)}</div></div>',
@@ -408,11 +405,11 @@ def sidebar_note() -> None:
     with st.sidebar:
         st.markdown("### Finance Data Agent")
         st.caption(
-            "Quarterly SEC filing analytics for Apple, Microsoft, Alphabet, "
-            "Amazon, Meta, and Nvidia."
+            "Quarterly results of Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia, "
+            "from their official filings."
         )
         st.divider()
-        st.caption(f"Source code: [GitHub Repo]({GITHUB_URL})")
+        st.caption(f"[Source code on GitHub]({GITHUB_URL})")
 
 
 def footer() -> None:
@@ -420,8 +417,8 @@ def footer() -> None:
     st.markdown(
         f"""
         <div class="app-footer">
-            <span>Data source: SEC EDGAR company facts · Read-only SQLite analytics</span>
-            <span>Source: <a href="{GITHUB_URL}" target="_blank">github.com/Rishikesh-123/finance-data-agent</a></span>
+            <span>Data: company filings to the SEC, the US stock market regulator</span>
+            <span>Code: <a href="{GITHUB_URL}" target="_blank">github.com/Rishikesh-123/finance-data-agent</a></span>
         </div>
         """,
         unsafe_allow_html=True,

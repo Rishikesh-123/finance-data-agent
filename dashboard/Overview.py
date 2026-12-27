@@ -2,6 +2,7 @@
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 import sys
@@ -17,11 +18,14 @@ from dashboard.style import (
     NAMES,
     data_note,
     footer,
+    headline,
     hero,
     kpi_strip,
+    nice_date,
+    panel,
     panel_header,
+    show_chart,
     sidebar_note,
-    takeaways_strip,
 )
 
 st.set_page_config(page_title="Finance Data Agent", page_icon="📊", layout="wide")
@@ -46,80 +50,66 @@ def load_newest_filing() -> str:
     return newest
 
 
-def build_takeaways(df: pd.DataFrame) -> list[dict]:
-    """Compute the headline takeaways directly from v_latest_rank (never hard-coded)."""
-    fastest = df.loc[df["yoy_growth_pct"].idxmax()]
+def build_headline(df: pd.DataFrame) -> str:
+    """Say who leads, worked out from the data each time (never hard-coded)."""
     largest = df.loc[df["revenue"].idxmax()]
-    top_op = df.loc[df["operating_margin_pct"].idxmax()]
-    top_gross = df.loc[df["gross_margin_pct"].idxmax()]
-
-    return [
-        {
-            "label": "Fastest YoY Growth",
-            "value": fastest["company"],
-            "metric": f"{fastest['yoy_growth_pct']:+.1f}%",
-            "detail": f"Period ended {fastest['period_end']}",
-            "color": COLORS[fastest["ticker"]],
-        },
-        {
-            "label": "Largest Revenue",
-            "value": largest["company"],
-            "metric": f"${largest['revenue'] / 1e9:,.1f}B",
-            "detail": f"Period ended {largest['period_end']}",
-            "color": COLORS[largest["ticker"]],
-        },
-        {
-            "label": "Top Operating Margin",
-            "value": top_op["company"],
-            "metric": f"{top_op['operating_margin_pct']:.1f}%",
-            "detail": f"Period ended {top_op['period_end']}",
-            "color": COLORS[top_op["ticker"]],
-        },
-        {
-            "label": "Top Gross Margin",
-            "value": top_gross["company"],
-            "metric": f"{top_gross['gross_margin_pct']:.1f}%",
-            "detail": f"Period ended {top_gross['period_end']}",
-            "color": COLORS[top_gross["ticker"]],
-        },
-    ]
+    fastest = df.loc[df["yoy_growth_pct"].idxmax()]
+    top_margin = df.loc[df["operating_margin_pct"].idxmax()]
+    return (
+        f"{largest['company']} has the most revenue, ${largest['revenue'] / 1e9:,.1f} billion in its latest quarter. "
+        f"{fastest['company']} is growing fastest, {'up' if fastest['yoy_growth_pct'] >= 0 else 'down'} "
+        f"{abs(fastest['yoy_growth_pct']):.1f}% on a year earlier. "
+        f"{top_margin['company']} keeps the most of its revenue as operating profit, "
+        f"{top_margin['operating_margin_pct']:.1f}%."
+    )
 
 
-# Load data and render compact top bar
+def build_dates_note(df: pd.DataFrame, newest_filing: str) -> str:
+    """Say how fresh the data is, and name any company whose quarter ended weeks away from the rest."""
+    ends = pd.to_datetime(df["period_end"])
+    odd = (ends - ends.median()).abs() > pd.Timedelta(days=14)
+    first, last = df.loc[~odd, "period_end"].min(), df.loc[~odd, "period_end"].max()
+    note = f"Data as of {nice_date(newest_filing)}, the newest filing loaded. "
+    note += f"Latest quarters ended {nice_date(first)} to {nice_date(last)}"
+    for _, row in df[odd].iterrows():
+        note += f", except {row['company']}'s, which ended {nice_date(row['period_end'])}"
+    return note + ("." if not odd.any() else ", so the periods don't match exactly.")
+
+
 df = load_ranking()
 sidebar_note()
 
 hero(
     "Big Tech Finance Data Agent",
-    "Quarterly revenue, growth, and profitability for Apple, Microsoft, Alphabet, Amazon, Meta, and Nvidia.",
-    tag="SEC Filings · Latest Quarter",
+    "How much six big companies sell, how fast they grow, and how much of it they keep as profit.",
+    tag="Latest quarter",
 )
-data_note(load_newest_filing(), df["period_end"].min(), df["period_end"].max())
+data_note(build_dates_note(df, load_newest_filing()))
+headline(build_headline(df))
 
-# Row 1: Computed key takeaways strip
-takeaways_strip(build_takeaways(df))
-
-# Row 2: All 6 company KPI cards in one grid (6, 3 or 2 across, depending on the space)
+# One card per company, with all its figures. This is the only place that lists them all.
 kpi_strip(
     [
         {
             "company": row["company"],
             "ticker": row["ticker"],
             "value": f"${row['revenue'] / 1e9:,.1f}B",
-            "delta_text": f"{row['yoy_growth_pct']:+.1f}% YoY",
+            "delta_text": f"{row['yoy_growth_pct']:+.1f}% in a year",
             "is_positive": row["yoy_growth_pct"] >= 0,
-            "period_end": str(row["period_end"]),
+            "lines": [
+                ("Gross margin", f"{row['gross_margin_pct']:.1f}%"),
+                ("Operating margin", f"{row['operating_margin_pct']:.1f}%"),
+            ],
         }
         for _, row in df.sort_values("revenue", ascending=False).iterrows()
     ]
 )
 
-# Row 3: Two key charts side-by-side inside clean bordered cards (no hidden tab space!)
 chart_left, chart_right = st.columns(2, gap="medium")
 
 with chart_left:
-    with st.container(border=True):
-        panel_header("YoY Revenue Growth", "Latest quarter vs. same quarter a year ago (v_latest_rank)")
+    with panel("growth"):
+        panel_header("Revenue growth", "Latest quarter compared with the same quarter a year earlier")
         fig_growth = px.bar(
             df.sort_values("yoy_growth_pct"),
             x="yoy_growth_pct",
@@ -127,19 +117,8 @@ with chart_left:
             orientation="h",
             color="ticker",
             color_discrete_map=COLORS,
-            text="yoy_growth_pct",
-            hover_data={
-                "ticker": False,
-                "period_end": True,
-                "yoy_growth_pct": ":.1f",
-                "revenue": ":,.0f",
-            },
-            labels={
-                "yoy_growth_pct": "Growth (%)",
-                "company": "",
-                "period_end": "Quarter ended",
-                "revenue": "Revenue ($)",
-            },
+            hover_data={"ticker": False, "period_end": True, "yoy_growth_pct": ":.1f"},
+            labels={"yoy_growth_pct": "Growth (%)", "company": "", "period_end": "Quarter ended"},
             template="plotly_white",
         )
         # Add extra room on the right so the largest bar label (e.g. 103.2%) never clips.
@@ -150,73 +129,57 @@ with chart_left:
             showlegend=False,
             height=350,
             margin=dict(l=0, r=56, t=10, b=4),
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            xaxis=dict(
-                range=[min_growth * 1.15, max_growth * 1.2],
-                gridcolor="#e2e8f0",
-                zerolinecolor="#94a3b8",
-            ),
+            xaxis_range=[min_growth * 1.15, max_growth * 1.2],
+            # Draw the companies in the sorted order, not grouped by colour.
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=df.sort_values("yoy_growth_pct")["company"]),
         )
-        st.plotly_chart(fig_growth, width="stretch")
+        show_chart(fig_growth, key="chart_growth")
 
 with chart_right:
-    with st.container(border=True):
-        panel_header("Margin Matrix", "Gross vs. operating margin (bubble size = revenue)")
-        fig_margins = px.scatter(
-            df,
-            x="gross_margin_pct",
-            y="operating_margin_pct",
-            size="revenue",
-            size_max=48,
-            color="ticker",
-            color_discrete_map=COLORS,
-            text="company",
-            hover_name="company",
-            hover_data={
-                "ticker": False,
-                "period_end": True,
-                "gross_margin_pct": ":.1f",
-                "operating_margin_pct": ":.1f",
-                "revenue": ":,.0f",
-            },
-            template="plotly_white",
-            labels={
-                "gross_margin_pct": "Gross margin (%)",
-                "operating_margin_pct": "Operating margin (%)",
-                "period_end": "Quarter ended",
-                "revenue": "Revenue ($)",
-            },
-        )
-        fig_margins.update_traces(textposition="top center", textfont=dict(size=11, color="#0f172a"))
+    with panel("margins"):
+        panel_header("Profit margins", "Gross: after product costs. Operating: after running costs too.")
+        by_margin = df.sort_values("operating_margin_pct")
+        fig_margins = go.Figure()
+        for _, row in by_margin.iterrows():
+            fig_margins.add_trace(
+                go.Scatter(
+                    x=[row["operating_margin_pct"], row["gross_margin_pct"]],
+                    y=[row["company"]] * 2,
+                    mode="lines",
+                    line=dict(color="#cbd5e1", width=3),
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
+        for name, column, color, side in (
+            ("Operating margin", "operating_margin_pct", "#0f172a", "middle left"),
+            ("Gross margin", "gross_margin_pct", "#2563eb", "middle right"),
+        ):
+            fig_margins.add_trace(
+                go.Scatter(
+                    x=by_margin[column],
+                    y=by_margin["company"],
+                    mode="markers+text",
+                    name=name,
+                    marker=dict(color=color, size=12),
+                    text=[f"{value:.1f}%" for value in by_margin[column]],
+                    textposition=side,
+                    hovertemplate="%{y}: %{x:.1f}%<extra>" + name + "</extra>",
+                )
+            )
         fig_margins.update_layout(
-            showlegend=False,
+            template="plotly_white",
             height=350,
-            margin=dict(l=0, r=16, t=16, b=4),
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            xaxis=dict(gridcolor="#e2e8f0"),
-            yaxis=dict(gridcolor="#e2e8f0"),
+            margin=dict(l=0, r=8, t=10, b=4),
+            legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
+            # Start below zero, so the label left of a small margin fits on a phone.
+            xaxis=dict(
+                range=[min(0.0, by_margin["operating_margin_pct"].min()) - 14, 100],
+                title="% of revenue",
+                tickvals=[0, 25, 50, 75, 100],
+            ),
+            yaxis_showgrid=False,
         )
-        st.plotly_chart(fig_margins, width="stretch")
-
-# Row 4: Full summary table right below inside a matching card
-with st.container(border=True):
-    panel_header("Latest Quarter Breakdown", "All six companies ranked by YoY revenue growth")
-    table = df[
-        ["company", "ticker", "period_end", "revenue", "yoy_growth_pct", "gross_margin_pct", "operating_margin_pct"]
-    ].copy()
-    table = table.sort_values("yoy_growth_pct", ascending=False)
-    table["revenue"] = (table["revenue"] / 1e9).round(1)
-    table.columns = [
-        "Company",
-        "Ticker",
-        "Quarter ended",
-        "Revenue ($B)",
-        "YoY growth (%)",
-        "Gross margin (%)",
-        "Operating margin (%)",
-    ]
-    st.dataframe(table, hide_index=True, width="stretch")
+        show_chart(fig_margins, key="chart_margins")
 
 footer()

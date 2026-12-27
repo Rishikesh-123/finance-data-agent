@@ -11,7 +11,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
-from dashboard.style import NAMES, footer, hero, panel_header, sidebar_note
+from dashboard.style import NAMES, footer, hero, nice_date, panel, panel_header, section_heading, sidebar_note
 
 st.set_page_config(page_title="About", page_icon="ℹ️", layout="wide")
 
@@ -42,8 +42,8 @@ sidebar_note()
 
 hero(
     "About this project",
-    "Data source, Q4 calculation, live database coverage, architecture, and honest limits.",
-    tag="Methodology",
+    "Where the numbers come from, how they are worked out, and what they can't tell you.",
+    tag="How it works",
 )
 
 coverage = load_coverage()
@@ -54,9 +54,9 @@ latest_date = coverage["latest_quarter"].max()
 # Row 1: Compact live metrics
 m1, m2, m3, m4 = st.columns(4, gap="medium")
 m1.metric("Companies", str(len(coverage)))
-m2.metric("Quarterly Rows", f"{total_quarters:,}")
-m3.metric("Earliest Period", earliest_date)
-m4.metric("Latest Period", latest_date)
+m2.metric("Company quarters", f"{total_quarters:,}")
+m3.metric("Earliest quarter", nice_date(earliest_date))
+m4.metric("Latest quarter", nice_date(latest_date))
 
 # Row 2: Two side-by-side methodology cards
 left, right = st.columns(2, gap="medium")
@@ -64,7 +64,7 @@ with left:
     st.markdown(
         """
         <div class="info-card">
-            <h3>Where the data comes from</h3>
+            <h2>Where the data comes from</h2>
             <p>
                 Official <strong>SEC EDGAR company facts API</strong> (XBRL filings) for Apple,
                 Microsoft, Alphabet, Amazon, Meta, and Nvidia. A pandas ETL pipeline loads four
@@ -79,7 +79,7 @@ with right:
     st.markdown(
         """
         <div class="info-card">
-            <h3>How Q4 is derived</h3>
+            <h2>How Q4 is derived</h2>
             <p>
                 10-Q filings report Q1, Q2, and Q3 separately, while 10-K filings usually report
                 the <strong>full fiscal year</strong> instead of standalone Q4. Q4 is derived as:
@@ -95,15 +95,24 @@ with right:
 cov_col, lim_col = st.columns([1.1, 1.3], gap="medium")
 
 with cov_col:
-    with st.container(border=True):
-        panel_header("Database Coverage", "Live query from v_quarterly")
-        display_cov = coverage[["company", "ticker", "first_quarter", "latest_quarter", "quarters"]].copy()
-        display_cov.columns = ["Company", "Ticker", "First", "Latest", "Quarters"]
-        st.dataframe(display_cov, hide_index=True, width="stretch")
+    with panel("coverage"):
+        panel_header("What the database holds", "Every quarter with data, counted live")
+        display_cov = coverage[["company", "first_quarter", "latest_quarter", "quarters"]].copy()
+        display_cov.columns = ["Company", "First", "Latest", "Quarters"]
+        for name in ("First", "Latest"):
+            display_cov[name] = pd.to_datetime(display_cov[name])
+        st.dataframe(
+            display_cov,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                name: st.column_config.DateColumn(format="MMM D, YYYY") for name in ("First", "Latest")
+            },
+        )
 
 with lim_col:
-    with st.container(border=True):
-        panel_header("Honest Limits", "Important caveats when reading these numbers")
+    with panel("limits"):
+        panel_header("Honest limits", "Keep these in mind when you read the numbers")
         st.markdown(
             """
             - **Different fiscal calendars:** Quarter-end dates don't always match (e.g., Nvidia ends in October vs. September for others).
@@ -115,7 +124,7 @@ with lim_col:
         )
 
 # Row 4: Compact 4-step architecture strip
-st.markdown('<div class="section-heading">Pipeline Architecture</div>', unsafe_allow_html=True)
+section_heading("How it is built")
 a1, a2, a3, a4 = st.columns(4, gap="medium")
 with a1:
     st.markdown(

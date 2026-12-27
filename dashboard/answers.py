@@ -1,0 +1,217 @@
+"""Turn a query result into a plain sentence and readable numbers, without asking the AI.
+
+The sentence is built only from the rows the database returned, so it can't contain a
+number the database didn't give. When the result has an unusual shape, the sentence just
+points at the table.
+"""
+import re
+from datetime import date
+
+import pandas as pd
+
+from agent.charts import TIME_COLUMNS
+from dashboard.style import NAMES
+
+COMPANY_COLUMNS = ("company", "ticker", "name")
+MONEY_WORDS = ("revenue", "income", "cost", "profit", "sales", "usd")
+COUNT_WORDS = ("companies", "quarters", "count", "number", "num", "rank", "rn")
+SHORT_WORDS = {"yoy": "year-over-year", "avg": "average", "op": "operating", "num": "number of"}
+COMPANY_WORDS = {name.lower(): name for name in NAMES.values()}  # amazon_share is about Amazon
+UNIT_WORDS = {"usd", "pct", "percent", "points"}
+
+
+def company_name(value) -> str:
+    return NAMES.get(str(value), str(value))
+
+
+def short_date(value) -> str:
+    """2026-09-30 becomes Sep 30, 2026. Anything else is returned as it is."""
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return str(value)
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+def kind_of(column: str) -> str:
+    """What a column holds, judged by its name: time, company, count, points, percent, money or other."""
+    name = column.lower()
+    words = re.split(r"[^a-z0-9]+", name)
+    if name in TIME_COLUMNS or name == "year" or re.search(r"period_(end|start)", name) or words[-1] == "date":
+        return "time"
+    if name in COMPANY_COLUMNS:
+        return "company"
+    if words[0] in COUNT_WORDS or words[-1] in ("rank", "count", "included"):
+        return "count"
+    if "points" in words:
+        return "points"
+    if "pct" in words or "percent" in words:
+        return "percent"
+    if any(word in words for word in MONEY_WORDS):
+        return "money"
+    return "other"
+
+
+def money(value: float) -> str:
+    """114477000000 becomes $114.5 billion."""
+    sign, size = "-" if value < 0 else "", abs(value)
+    # The limits sit just below each step, so 999,960,000 reads $1.0 billion and not $1,000.0 million.
+    for step, word in ((1e12, "trillion"), (1e9, "billion"), (1e6, "million")):
+        if size >= step * 0.99995:
+            return f"{sign}${size / step:,.1f} {word}"
+    return f"{value:,.10g}"  # too small to be a dollar figure in this data, so claim no unit
+
+
+def show_value(column: str, value) -> str:
+    kind = kind_of(column)
+    if kind == "company":
+        return company_name(value)
+    if kind == "time" or isinstance(value, str):
+        return short_date(value)
+    if kind == "percent":
+        return f"{value:,.1f}%"
+    if kind == "points":
+        return f"{value:,.1f} points"
+    if kind == "money":
+        return money(value)
+    return f"{value:,.10g}"
+
+
+def label(column: str) -> str:
+    """total_net_income_usd becomes Total net income."""
+    if column in ("ticker", "company"):
+        return "Company"
+    if column == "period_end":
+        return "Quarter ended"
+    text = re.sub(r"(\d{4})_(\d\d)_(\d\d)", lambda m: f"({short_date('-'.join(m.groups()))})", column)
+    text = re.sub(r"(\d+)_(pct|percent)\b", r"\1%", text)
+    text = re.sub(r"_(\d{4})$", r"_in_\1", text)
+    words = [SHORT_WORDS.get(word, word) for word in text.split("_") if word.lower() not in UNIT_WORDS]
+    text = " ".join(COMPANY_WORDS.get(word, word) for word in words).strip() or column
+    text = re.sub(r"^year ago (.+)", r"\1 year ago", text).replace(" year ago", " a year ago")
+    return text[0].upper() + text[1:]
+
+
+def lower_label(column: str) -> str:
+    text = label(column)
+    return text if text.split()[0] in NAMES.values() else text[0].lower() + text[1:]
+
+
+def metric_columns(df: pd.DataFrame) -> list[str]:
+    """The columns that hold figures, not ranks, counts, years or dates."""
+    return [c for c in df.select_dtypes("number").columns if kind_of(c) not in ("time", "count", "company")]
+
+
+def main_metric(df: pd.DataFrame) -> str | None:
+    """The figure to talk about and to draw. The AI usually puts the answer last."""
+    complete = [c for c in metric_columns(df) if df[c].notna().all()]
+    return complete[-1] if complete else None
+
+
+def company_column(df: pd.DataFrame) -> str | None:
+    return next((c for c in df.columns if kind_of(c) == "company"), None)
+
+
+def time_column(df: pd.DataFrame) -> str | None:
+    return next((c for c in df.columns if c in TIME_COLUMNS or c == "year"), None)
+
+
+def join_words(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def when(row: pd.Series) -> str:
+    """The dates in a one-row answer, as the end of a sentence."""
+    first = next((c for c in row.index if re.match(r"(first|earliest)_period_end", c)), None)
+    last = next((c for c in row.index if re.match(r"(last|latest)_period_end", c)), None)
+    if first and not last and "period_end" in row.index:
+        last = "period_end"
+    if first and last and pd.notna(row[first]) and pd.notna(row[last]):
+        return f"for quarters that ended from {short_date(row[first])} to {short_date(row[last])}"
+    if "period_end" in row.index and pd.notna(row["period_end"]):
+        return f"in the quarter that ended {short_date(row['period_end'])}"
+    return ""
+
+
+def one_row_sentence(df: pd.DataFrame) -> str:
+    row = df.iloc[0].dropna()
+    if row.empty:
+        return "The database has no figure for this."
+    figures = [c for c in metric_columns(df) if c in row.index]
+    company = company_column(df)
+    who = company_name(row[company]) if company in row.index else None
+    if not figures:
+        if len(row) == 1 and who:
+            return f"{who}."
+        return "; ".join(f"{label(c)}: {show_value(c, row[c])}" for c in row.index) + "."
+    # Three figures is as much as one sentence can carry. The rest are one click away.
+    said = [f"{lower_label(c)} was {show_value(c, row[c])}" for c in figures[:3]]
+    text = join_words(said)
+    text = f"{who}'s {text}" if who else text[0].upper() + text[1:]
+    dates = when(row)
+    if dates:
+        text += (" " if len(said) == 1 else ", ") + dates
+    return text + "."
+
+
+def answer_sentence(df: pd.DataFrame) -> str:
+    """Say what the rows show, in one plain sentence."""
+    if len(df) == 1:
+        return one_row_sentence(df)
+    metric, company, time = main_metric(df), company_column(df), time_column(df)
+    fallback = f"The answer has {len(df)} rows. They are in the table below."
+    if metric is None:
+        return fallback
+    if company and df[company].nunique() == len(df):
+        top, low = df.loc[df[metric].idxmax()], df.loc[df[metric].idxmin()]
+        if (df[metric] == top[metric]).sum() > 1 or (df[metric] == low[metric]).sum() > 1:
+            return fallback
+        ends = ("higher", "lower") if len(df) == 2 else ("highest", "lowest")
+        return (
+            f"Of these {len(df)} companies, {company_name(top[company])} has the {ends[0]} {lower_label(metric)}, "
+            f"{show_value(metric, top[metric])}. {company_name(low[company])} has the {ends[1]}, "
+            f"{show_value(metric, low[metric])}."
+        )
+    if time and df[time].notna().all() and df[time].nunique() == len(df):
+        if company and df[company].nunique() > 1:
+            return fallback
+        ordered = df.sort_values(time)
+        start, end = ordered.iloc[0], ordered.iloc[-1]
+        who = f"{company_name(start[company])}'s {lower_label(metric)}" if company else label(metric)
+        return (
+            f"{who} went from {show_value(metric, start[metric])} ({short_date(start[time])}) "
+            f"to {show_value(metric, end[metric])} ({short_date(end[time])})."
+        )
+    return fallback
+
+
+def readable_table(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str]]:
+    """The same rows with company names, plain headings and money in billions or millions.
+
+    Also returns the number format for each column, so the numbers stay numbers and still sort.
+    """
+    table, formats = {}, {}
+    for column in df.columns:
+        values, name, kind = df[column], label(column), kind_of(column)
+        if name in table:  # two columns can become the same words, such as revenue and revenue_usd
+            name = column
+        is_number = pd.api.types.is_numeric_dtype(values)
+        if kind == "company":
+            values = values.map(company_name, na_action="ignore")
+        elif not is_number:
+            values = values.map(short_date, na_action="ignore") if kind == "time" else values
+        elif kind == "percent":
+            formats[name] = "%.1f%%"
+        elif kind == "points":
+            formats[name] = "%.1f"
+            name_with_unit = f"{name} (points)"
+            formats[name_with_unit] = formats.pop(name)
+            name = name_with_unit
+        elif kind == "money" and values.abs().max() >= 1e6:
+            step, unit = (1e9, "B") if values.abs().max() >= 1e9 else (1e6, "M")
+            values = values / step
+            formats[name] = f"$%.{1 if values.abs().max() >= 10 else 2}f{unit}"
+        elif kind == "time":
+            formats[name] = "%d"
+        table[name] = values
+    return pd.DataFrame(table), formats

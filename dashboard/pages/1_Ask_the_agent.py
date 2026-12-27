@@ -12,30 +12,28 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
+import sqlglot
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 # Make the project root importable when Streamlit runs this file directly (e.g. on Streamlit Cloud).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from agent.charts import TIME_COLUMNS, choose_chart
+from agent.charts import choose_chart
 from agent.live import MAX_QUESTION_LENGTH, QUESTIONS_PER_VISIT, DailyLimit, answer_live
-from dashboard.style import COLORS, footer, hero, panel_header, sidebar_note
+from dashboard.answers import (
+    answer_sentence,
+    company_column,
+    main_metric,
+    readable_table,
+    time_column,
+)
+from dashboard.style import NAME_COLORS, footer, headline, hero, panel, panel_header, section_heading, show_chart, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
 
 DEMO_DIR = Path(__file__).resolve().parent.parent / "demo"
 ANSWERS_FILE = DEMO_DIR / "answers.json"
-
-DECLINED_PREFIXES = (
-    "If I invested in a company 3 years ago",
-    "Update Microsoft's revenue",
-)
-DECLINED_NOTE = (
-    "The AI declined to answer this from the data. Writing is also blocked by a "
-    "read-only safety guard as a second line of defence."
-)
-
 
 @st.cache_data
 def load_demo_answers() -> list[dict] | None:
@@ -55,12 +53,6 @@ def find_saved_answer(question: str, answers: list[dict]) -> dict | None:
         if item.get("question", "").strip() == target:
             return item
     return None
-
-
-def is_declined_question(question: str) -> bool:
-    """Check whether this is one of the questions the agent declined to answer."""
-    text = question.strip()
-    return any(text.startswith(prefix) for prefix in DECLINED_PREFIXES)
 
 
 def find_api_key() -> str | None:
@@ -87,40 +79,96 @@ def result_table(entry: dict) -> pd.DataFrame:
     return pd.DataFrame(entry.get("rows", []), columns=names)
 
 
-def live_chart(df: pd.DataFrame):
-    """Draw a live result in the browser, or return None when a chart makes no sense."""
-    kind = choose_chart(df)
-    if kind == "table":
+def answer_chart(df: pd.DataFrame):
+    """Draw the figure the answer sentence talks about, or return None when a chart makes no sense."""
+    kind, metric = choose_chart(df), main_metric(df)
+    company, time = company_column(df), time_column(df)
+    if kind == "table" or metric is None:
         return None
-    numeric = list(df.select_dtypes("number").columns)
-    labels = [c for c in df.columns if c not in numeric and c not in TIME_COLUMNS]
-    times = [c for c in df.columns if c in TIME_COLUMNS]
-    x = times[0] if kind == "line" else next(iter(labels + times), None)
+    x = time if kind == "line" else company or time
     if x is None:
         return None
+    # Two rows for the same point would draw a zigzag, or bars stacked into a wrong total.
+    several = company is not None and x == time
+    if df.duplicated([x, company] if several else [x]).any():
+        return None
+    # Use the same company names, headings and $ billions as the table.
+    data, formats = readable_table(df)
+    names = dict(zip(df.columns, data.columns))
+    x, y, color = names[x], names[metric], names[company] if company else None
+    number = formats.get(y, "%s")
+    unit = {"B": " ($ billion)", "M": " ($ million)", "%": " (%)"}.get(number[-1], "")
+    options = dict(
+        x=x,
+        y=y,
+        color=color,
+        color_discrete_map=NAME_COLORS,
+        color_discrete_sequence=["#2563eb"],
+        labels={y: y + unit},
+        template="plotly_white",
+    )
     if kind == "line":
-        by_company = "ticker" if "ticker" in df.columns and df["ticker"].nunique() > 1 else None
-        fig = px.line(df, x=x, y=numeric[-1], color=by_company, color_discrete_map=COLORS, markers=True)
+        data[x] = df[time].astype(str)  # the full date again, so the axis is a real timeline
+        fig = px.line(data, markers=True, **options)
     else:
-        fig = px.bar(df, x=x, y=numeric[-1])
-    fig.update_layout(height=360, margin=dict(l=0, r=16, t=14, b=4))
+        fig = px.bar(data, barmode="group" if several else "relative", **options)
+        if len(data) <= 8:
+            fig.update_traces(texttemplate="%{y:,.1f}", textposition="outside", textfont_size=12, constraintext="none", cliponaxis=False)
+    fig.update_xaxes(title=None)
+    fig.update_layout(
+        height=360,
+        margin=dict(l=0, r=16, t=24, b=4),
+        showlegend=several and df[company].nunique() > 1,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
+    )
     return fig
+
+
+def show_table(df: pd.DataFrame) -> None:
+    data, formats = readable_table(df)
+    config = {name: st.column_config.NumberColumn(format=number) for name, number in formats.items()}
+    st.dataframe(data, hide_index=True, width="stretch", column_config=config)
+
+
+def wrapped_sql(sql: str) -> str:
+    """The same SQL over several lines, so it can be read without scrolling sideways."""
+    try:
+        return sqlglot.parse_one(sql, read="sqlite").sql(dialect="sqlite", pretty=True)
+    except sqlglot.errors.SqlglotError:
+        return sql
+
+
+def show_result(entry: dict, key: str) -> None:
+    """The answer first, then the picture, then the rows, then how it was found."""
+    df = result_table(entry)
+    if df.empty:
+        st.info("The query ran, but the database has no matching rows.")
+        return
+    headline(answer_sentence(df))
+    chart = answer_chart(df)
+    if chart is not None:
+        show_chart(chart, key=f"chart_{key}")
+    if len(df) > 1:
+        show_table(df)
+
+
+def show_working(entry: dict) -> None:
+    """The exact figures and the SQL, for anyone who wants to check the answer."""
+    with st.expander("See how it got this answer"):
+        if entry["status"] == "ok" and entry.get("rows"):
+            st.markdown("**The exact rows the database returned**")
+            st.dataframe(result_table(entry), hide_index=True, width="stretch")
+        st.markdown("**The SQL the AI wrote**")
+        st.code(wrapped_sql(entry["sql"]), language="sql", wrap_lines=True)
 
 
 def show_live_answer(entry: dict, number: int) -> None:
     """Show one live answer, or say plainly why there is none."""
-    with st.container(border=True):
+    with panel(f"live_{number}"):
         panel_header("Your question", entry["question"])
         status = entry["status"]
         if status == "ok":
-            df = result_table(entry)
-            if df.empty:
-                st.info("The query ran, but the database has no matching rows.")
-            else:
-                st.dataframe(df, hide_index=True, width="stretch")
-                chart = live_chart(df)
-                if chart is not None:
-                    st.plotly_chart(chart, width="stretch", key=f"live_chart_{number}")
+            show_result(entry, key=f"live_{number}")
             st.caption("The AI wrote this query just now, and it can be wrong. Check a number before you use it.")
         elif status == "no_answer":
             st.info(
@@ -132,32 +180,20 @@ def show_live_answer(entry: dict, number: int) -> None:
         else:
             st.warning("The AI's query didn't work or took too long. Try asking in a simpler way.")
         if entry["sql"] and status != "no_answer":
-            with st.expander("See the SQL"):
-                st.code(entry["sql"], language="sql", wrap_lines=True)
+            show_working(entry)
 
 
 def show_saved_answer(entry: dict) -> None:
-    with st.container(border=True):
+    with panel("saved_answer"):
         panel_header("Question", entry["question"])
-
         if entry.get("status") == "blocked":
             st.error("Blocked by the safety guard.")
+        elif entry.get("declined"):
+            st.info(entry["declined"])
         else:
-            st.markdown("**SQL**")
-            st.code(entry.get("sql", ""), language="sql")
-
-            st.markdown("**Result**")
-            st.dataframe(result_table(entry), hide_index=True, width="stretch")
-
-            chart_name = entry.get("chart")
-            if chart_name:
-                chart_path = DEMO_DIR / chart_name
-                if chart_path.exists():
-                    st.markdown("**Chart**")
-                    st.image(str(chart_path))
-
-        if is_declined_question(entry["question"]):
-            st.info(DECLINED_NOTE)
+            show_result(entry, key="saved")
+        if entry.get("sql"):
+            show_working(entry)
 
 
 def live_section(api_key: str) -> None:
@@ -167,11 +203,11 @@ def live_section(api_key: str) -> None:
     message = None
 
     # The box is drawn after the answer is ready, so the number of questions left is right.
-    box = st.container(border=True)
+    box = panel("ask")
     question = (st.session_state.pop("live_submitted", None) or "").strip()
     if question and len(answers) < QUESTIONS_PER_VISIT:
         if limit.take():
-            with box, st.spinner("Writing the SQL and running it..."):
+            with box, st.spinner("Looking it up..."):
                 entry = answer_live(question[:MAX_QUESTION_LENGTH], api_key)
             if entry["status"] == "unavailable":
                 message = "The AI can't be reached right now. This didn't use up a question. Please try again later."
@@ -224,7 +260,7 @@ def saved_section() -> None:
     if not demo_answers:
         st.info("Saved demo answers aren't available right now. Please check back later.")
         return
-    with st.container(border=True):
+    with panel("saved"):
         st.markdown('<span class="mode-badge">Saved answers from the agent. Not live.</span>', unsafe_allow_html=True)
         c_q, c_btn = st.columns([5, 1], vertical_alignment="bottom")
         with c_q:
@@ -241,8 +277,8 @@ live_key = find_api_key()
 
 hero(
     "Ask the agent",
-    "Ask a plain-English question -> one read-only SQL SELECT -> safety check -> table and chart.",
-    tag="Live" if live_key else "Demo Mode",
+    "Ask in plain English. The AI looks it up in the database and gives you the answer, with a chart when it helps.",
+    tag="Live" if live_key else "Saved answers",
 )
 
 if live_key:
@@ -250,25 +286,25 @@ if live_key:
 saved_section()
 
 # Compact 3-column safety guard explanation
-st.markdown('<div class="section-heading">How the Safety Guard Protects finance.db</div>', unsafe_allow_html=True)
+section_heading("How the safety guard protects the data")
 c1, c2, c3 = st.columns(3, gap="medium")
 with c1:
     st.markdown(
-        '<div class="info-card"><h3>1. One Statement Only</h3>'
+        '<div class="info-card"><h3>1. One question to the database at a time</h3>'
         "<p>SQL is parsed with <code>sqlglot</code>. Multiple statements and anything "
         "other than <code>SELECT</code> (or <code>WITH ... SELECT</code>) are rejected.</p></div>",
         unsafe_allow_html=True,
     )
 with c2:
     st.markdown(
-        '<div class="info-card"><h3>2. No Write Keywords</h3>'
+        '<div class="info-card"><h3>2. Looking only, no changing</h3>'
         "<p>Queries containing <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, "
         "<code>DROP</code>, or <code>CREATE</code> anywhere inside are blocked.</p></div>",
         unsafe_allow_html=True,
     )
 with c3:
     st.markdown(
-        '<div class="info-card"><h3>3. Read-Only + Row Cap</h3>'
+        '<div class="info-card"><h3>3. Read-only, with limits</h3>'
         "<p>Queries get a 200-row limit, stop after 2 seconds, and run on SQLite opened with "
         "<code>?mode=ro</code>, so the database cannot be modified.</p></div>",
         unsafe_allow_html=True,

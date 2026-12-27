@@ -1,6 +1,9 @@
-"""Run the demo questions through the agent and save the answers for the dashboard."""
+"""Run the demo questions through the agent and save the answers for the dashboard.
+
+The page draws the charts itself. For a question the AI declined, add a "declined" line to
+answers.json by hand, saying why in plain words.
+"""
 import json
-import shutil
 from pathlib import Path
 
 from agent.ask import answer
@@ -20,15 +23,11 @@ results = []
 for i, question in enumerate(QUESTIONS, start=1):
     print(f"\n[{i}] {question}")
     try:
-        sql, df, chart_path = answer(question)
+        sql, df, _ = answer(question)
     except Exception as error:
         print("   stopped:", error)
         results.append({"question": question, "status": "blocked", "reason": str(error)})
         continue
-    chart_file = None
-    if chart_path:
-        chart_file = f"chart_{i}.png"
-        shutil.copy(chart_path, out_dir / chart_file)
     print(sql)
     print(df.to_string(index=False))
     results.append({
@@ -37,7 +36,6 @@ for i, question in enumerate(QUESTIONS, start=1):
         "sql": sql,
         "columns": list(df.columns),
         "rows": df.values.tolist(),
-        "chart": chart_file,
     })
 
 (out_dir / "answers.json").write_text(json.dumps(results, indent=2, default=str))

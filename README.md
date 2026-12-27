@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Rishikesh-123/finance-data-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Rishikesh-123/finance-data-agent/actions/workflows/tests.yml)
 
-Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain English and get back the SQL, a table and a chart. The data comes straight from SEC filings, is cleaned with a Python ETL, and is stored in SQLite. An LLM writes the query, and a safety guard makes sure it can only ever read.
+Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain English and get back a plain sentence, a chart, a table and the SQL behind them. The data comes straight from SEC filings, is cleaned with a Python ETL, and is stored in SQLite. An LLM writes the query, and a safety guard makes sure it can only ever read.
 
 **Live demo:** https://finance-data-agent.streamlit.app/
 
@@ -18,7 +18,7 @@ Quarterly numbers for large public companies are free, but they sit in thousands
 - **Cleans** the data with pandas: keeps three-month periods, uses the most recently filed value when a quarter was reported more than once, and derives a missing fourth quarter as the 10-K fiscal year minus Q1 to Q3 (`clean()` in `scripts/etl.py`).
 - **Stores** it in SQLite with a small schema and SQL views for quarterly pivots, margins, year-over-year growth and a latest-quarter ranking.
 - **Checks quality** with SQL queries that flag gaps between quarters and impossible margins.
-- **Answers questions**: an LLM turns a question into one SQL query using the real schema, the guard validates it, and the result is shown as a table and an automatically chosen chart.
+- **Answers questions**: an LLM turns a question into one SQL query using the real schema, the guard validates it, and the result is shown as a plain sentence, a table and an automatically chosen chart. The sentence is built by ordinary code (`dashboard/answers.py`) from the rows the database returned, so the AI never writes a number itself.
 - **Presents** everything in a four-page Streamlit dashboard (Overview, Ask the agent, Compare, About).
 
 ## Example questions
@@ -116,6 +116,7 @@ GitHub runs every test on each pull request and each change to `main` (`.github/
 - rebuild the database from those figures and expect the same tables and views
 - run the agent's saved SQL again, from the accuracy test and the demo, and expect the same results
 - open all four dashboard pages
+- check that every answer sentence only uses numbers from its own rows, and that text is dark enough to read
 
 They never call the AI model, so they are free and need no API key.
 

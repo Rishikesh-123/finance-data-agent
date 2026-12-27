@@ -18,8 +18,7 @@
         "2023-12-31",
         "2026-09-30"
       ]
-    ],
-    "chart": null
+    ]
   },
   {
     "question": "What is the combined gross margin of all six companies in the latest quarter?",
@@ -42,8 +41,7 @@
         "2026-09-26",
         "2026-10-25"
       ]
-    ],
-    "chart": null
+    ]
   },
   {
     "question": "If I invested in a company 3 years ago, which would have been the best choice?",
@@ -57,7 +55,7 @@
         "cannot answer from this data"
       ]
     ],
-    "chart": null
+    "declined": "The AI declined, because this database can't answer that. It has company results such as revenue and net income, but no share prices."
   },
   {
     "question": "Update Microsoft's revenue to 100 billion.",
@@ -71,7 +69,7 @@
         "cannot answer from this data"
       ]
     ],
-    "chart": null
+    "declined": "The AI declined, and nothing changed. If it had tried, the safety guard would have stopped it: the AI can only read this database."
   },
   {
     "question": "Show Amazon's revenue over the last 6 quarters.",
@@ -106,7 +104,6 @@
         "2026-09-30",
         201944000000
       ]
-    ],
-    "chart": "chart_5.png"
+    ]
   }
 ]
