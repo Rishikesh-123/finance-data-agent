@@ -17,7 +17,7 @@ from agent.charts import choose_chart, draw
 
 from dotenv import load_dotenv
 
-from agent.guard import UnsafeSQLError, readonly_connection, validate_sql
+from agent.guard import UnsafeSQLError, check_tables, limited_connection, readonly_connection, validate_sql
 from config import AGENT_ROW_LIMIT, DB_PATH, ROOT
 
 load_dotenv(ROOT / ".env")
@@ -52,11 +52,12 @@ def schema_text() -> str:
     conn.close()
     return "\n\n".join(row[0] for row in rows)
 
-def ask_model(question: str):
+def ask_model(question: str, api_key: str | None = None):
     """Step 2: send the question to the model and return its whole reply."""
     import anthropic
 
-    client = anthropic.Anthropic()  # finds the key from .env by itself
+    # Without api_key, the library finds the key from .env by itself.
+    client = anthropic.Anthropic(api_key=api_key, timeout=60, max_retries=1)
     prompt = PROMPT.format(schema=schema_text(), question=question)
     return client.messages.create(
         model=MODEL,
@@ -75,11 +76,14 @@ def generate_sql(question: str) -> str:
 def run_query(sql: str):
     """Step 4: check the AI's SQL, then run it read-only."""
     safe_sql = validate_sql(sql, row_limit=AGENT_ROW_LIMIT)
-    conn = readonly_connection(DB_PATH)
-    cursor = conn.execute(safe_sql)
-    columns = [col[0] for col in cursor.description]
-    rows = cursor.fetchall()
-    conn.close()
+    check_tables(safe_sql)
+    conn = limited_connection(DB_PATH)
+    try:
+        cursor = conn.execute(safe_sql)
+        columns = [col[0] for col in cursor.description]
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
     return safe_sql, columns, rows
 
 def answer(question: str):

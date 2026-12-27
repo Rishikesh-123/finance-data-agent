@@ -1,22 +1,26 @@
 """Ask the agent page.
 
-Replays saved answers from dashboard/demo/answers.json so the public dashboard
-never calls the AI API live or needs an API key.
+Visitors can ask a few questions of their own, answered live by the AI, when an API key is
+set in the app's private settings. After that, or without a key, the page replays the saved
+answers in dashboard/demo/answers.json, which costs nothing.
 """
 
 import json
+import os
+import sys
 from pathlib import Path
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
-
-import sys
-from pathlib import Path as _Path
+from streamlit.errors import StreamlitSecretNotFoundError
 
 # Make the project root importable when Streamlit runs this file directly (e.g. on Streamlit Cloud).
-sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from dashboard.style import footer, hero, panel_header, sidebar_note
+from agent.charts import TIME_COLUMNS, choose_chart
+from agent.live import MAX_QUESTION_LENGTH, QUESTIONS_PER_VISIT, DailyLimit, answer_live
+from dashboard.style import COLORS, footer, hero, panel_header, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
 
@@ -59,77 +63,191 @@ def is_declined_question(question: str) -> bool:
     return any(text.startswith(prefix) for prefix in DECLINED_PREFIXES)
 
 
+def find_api_key() -> str | None:
+    """The key from the app's private settings, or from .env on your own computer."""
+    try:
+        key = st.secrets.get("ANTHROPIC_API_KEY")
+    except StreamlitSecretNotFoundError:
+        key = None
+    return key or os.environ.get("ANTHROPIC_API_KEY") or None
+
+
+@st.cache_resource
+def daily_limit() -> DailyLimit:
+    """One counter shared by every visitor."""
+    return DailyLimit()
+
+
+def result_table(entry: dict) -> pd.DataFrame:
+    """The rows as a table. Repeated column names get a number, because a table can't show two the same."""
+    names, seen = [], {}
+    for name in entry.get("columns", []):
+        seen[name] = seen.get(name, 0) + 1
+        names.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
+    return pd.DataFrame(entry.get("rows", []), columns=names)
+
+
+def live_chart(df: pd.DataFrame):
+    """Draw a live result in the browser, or return None when a chart makes no sense."""
+    kind = choose_chart(df)
+    if kind == "table":
+        return None
+    numeric = list(df.select_dtypes("number").columns)
+    labels = [c for c in df.columns if c not in numeric and c not in TIME_COLUMNS]
+    times = [c for c in df.columns if c in TIME_COLUMNS]
+    x = times[0] if kind == "line" else next(iter(labels + times), None)
+    if x is None:
+        return None
+    if kind == "line":
+        by_company = "ticker" if "ticker" in df.columns and df["ticker"].nunique() > 1 else None
+        fig = px.line(df, x=x, y=numeric[-1], color=by_company, color_discrete_map=COLORS, markers=True)
+    else:
+        fig = px.bar(df, x=x, y=numeric[-1])
+    fig.update_layout(height=360, margin=dict(l=0, r=16, t=14, b=4))
+    return fig
+
+
+def show_live_answer(entry: dict, number: int) -> None:
+    """Show one live answer, or say plainly why there is none."""
+    with st.container(border=True):
+        panel_header("Your question", entry["question"])
+        status = entry["status"]
+        if status == "ok":
+            df = result_table(entry)
+            if df.empty:
+                st.info("The query ran, but the database has no matching rows.")
+            else:
+                st.dataframe(df, hide_index=True, width="stretch")
+                chart = live_chart(df)
+                if chart is not None:
+                    st.plotly_chart(chart, width="stretch", key=f"live_chart_{number}")
+            st.caption("The AI wrote this query just now, and it can be wrong. Check a number before you use it.")
+        elif status == "no_answer":
+            st.info(
+                "This database can't answer that. It has quarterly revenue, cost of revenue, operating income "
+                "and net income for Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia."
+            )
+        elif status == "blocked":
+            st.warning("The safety guard stopped this query, so it never ran.")
+        else:
+            st.warning("The AI's query didn't work or took too long. Try asking in a simpler way.")
+        if entry["sql"] and status != "no_answer":
+            with st.expander("See the SQL"):
+                st.code(entry["sql"], language="sql", wrap_lines=True)
+
+
+def show_saved_answer(entry: dict) -> None:
+    with st.container(border=True):
+        panel_header("Question", entry["question"])
+
+        if entry.get("status") == "blocked":
+            st.error("Blocked by the safety guard.")
+        else:
+            st.markdown("**SQL**")
+            st.code(entry.get("sql", ""), language="sql")
+
+            st.markdown("**Result**")
+            st.dataframe(result_table(entry), hide_index=True, width="stretch")
+
+            chart_name = entry.get("chart")
+            if chart_name:
+                chart_path = DEMO_DIR / chart_name
+                if chart_path.exists():
+                    st.markdown("**Chart**")
+                    st.image(str(chart_path))
+
+        if is_declined_question(entry["question"]):
+            st.info(DECLINED_NOTE)
+
+
+def live_section(api_key: str) -> None:
+    """Let the visitor ask a few questions of their own, then thank them."""
+    answers = st.session_state.setdefault("live_answers", [])
+    limit = daily_limit()
+    message = None
+
+    # The box is drawn after the answer is ready, so the number of questions left is right.
+    box = st.container(border=True)
+    question = (st.session_state.pop("live_submitted", None) or "").strip()
+    if question and len(answers) < QUESTIONS_PER_VISIT:
+        if limit.take():
+            with box, st.spinner("Writing the SQL and running it..."):
+                entry = answer_live(question[:MAX_QUESTION_LENGTH], api_key)
+            if entry["status"] == "unavailable":
+                message = "The AI can't be reached right now. This didn't use up a question. Please try again later."
+            else:
+                answers.append(entry)
+
+    left = QUESTIONS_PER_VISIT - len(answers)
+    with box:
+        if left == 0:
+            st.success(
+                f"Your {QUESTIONS_PER_VISIT} live questions are used up. Thanks for checking out this app! "
+                "You can still explore the saved questions below."
+            )
+        elif limit.reached():
+            st.info(
+                "Today's live questions are used up, because each one costs a little money. "
+                "Please come back tomorrow, or explore the saved questions below."
+            )
+        else:
+            st.markdown(
+                f'<span class="mode-badge">Live: {left} of {QUESTIONS_PER_VISIT} questions left</span>',
+                unsafe_allow_html=True,
+            )
+            with st.form("live_form", clear_on_submit=True, border=False):
+                c_q, c_btn = st.columns([5, 1], vertical_alignment="bottom")
+                with c_q:
+                    st.text_input(
+                        "Ask your own question",
+                        key="live_question",
+                        max_chars=MAX_QUESTION_LENGTH,
+                        placeholder="Which company had the highest net income in 2025?",
+                    )
+                with c_btn:
+                    st.form_submit_button("Ask", type="primary", width="stretch", on_click=submit_question)
+            st.caption("Questions are saved in the app's private log, so please don't type personal information.")
+        if message:
+            st.warning(message)
+
+    for number, entry in reversed(list(enumerate(answers, start=1))):
+        show_live_answer(entry, number)
+
+
+def submit_question() -> None:
+    st.session_state["live_submitted"] = st.session_state["live_question"]
+
+
+def saved_section() -> None:
+    """Replay the answers the agent gave earlier. This never calls the AI."""
+    demo_answers = load_demo_answers()
+    if not demo_answers:
+        st.info("Saved demo answers aren't available right now. Please check back later.")
+        return
+    with st.container(border=True):
+        st.markdown('<span class="mode-badge">Saved answers from the agent. Not live.</span>', unsafe_allow_html=True)
+        c_q, c_btn = st.columns([5, 1], vertical_alignment="bottom")
+        with c_q:
+            selected = st.selectbox("Saved questions", [item["question"] for item in demo_answers])
+        with c_btn:
+            clicked = st.button("Show", width="stretch")
+    if clicked:
+        show_saved_answer(find_saved_answer(selected, demo_answers))
+
+
 sidebar_note()
+
+live_key = find_api_key()
 
 hero(
     "Ask the agent",
     "Ask a plain-English question -> one read-only SQL SELECT -> safety check -> table and chart.",
-    tag="Demo Mode",
+    tag="Live" if live_key else "Demo Mode",
 )
 
-demo_answers = load_demo_answers()
-
-if demo_answers is None:
-    st.info("Saved demo answers aren't available right now. Please check back later.")
-    footer()
-    st.stop()
-
-if not demo_answers:
-    st.info("There are no saved demo questions yet.")
-    footer()
-    st.stop()
-
-saved_questions = [item["question"] for item in demo_answers]
-
-# Compact query box card
-with st.container(border=True):
-    st.markdown(
-        '<span class="mode-badge">Demo mode: saved answers from the agent. Not live.</span>',
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Pick one of the saved questions below to inspect the SQL, table, and chart produced by the agent."
-    )
-
-    c_ex, c_q, c_btn = st.columns([1.4, 1.8, 0.5], vertical_alignment="bottom")
-    with c_ex:
-        selected_question = st.selectbox("Saved questions", saved_questions)
-    with c_q:
-        question = st.text_input("Selected question", value=selected_question)
-    with c_btn:
-        clicked = st.button("Ask", type="primary", width="stretch")
-
-if clicked:
-    entry = find_saved_answer(question, demo_answers)
-
-    if entry is None:
-        st.info(
-            "This public demo replays saved answers. "
-            "Pick one of the questions above to see the agent at work."
-        )
-    else:
-        with st.container(border=True):
-            panel_header("Question", entry["question"])
-
-            if entry.get("status") == "blocked":
-                st.error("Blocked by the safety guard.")
-            else:
-                st.markdown("**SQL**")
-                st.code(entry.get("sql", ""), language="sql")
-
-                st.markdown("**Result**")
-                df = pd.DataFrame(entry.get("rows", []), columns=entry.get("columns", []))
-                st.dataframe(df, hide_index=True, width="stretch")
-
-                chart_name = entry.get("chart")
-                if chart_name:
-                    chart_path = DEMO_DIR / chart_name
-                    if chart_path.exists():
-                        st.markdown("**Chart**")
-                        st.image(str(chart_path))
-
-            if is_declined_question(entry["question"]):
-                st.info(DECLINED_NOTE)
+if live_key:
+    live_section(live_key)
+saved_section()
 
 # Compact 3-column safety guard explanation
 st.markdown('<div class="section-heading">How the Safety Guard Protects finance.db</div>', unsafe_allow_html=True)
@@ -151,7 +269,7 @@ with c2:
 with c3:
     st.markdown(
         '<div class="info-card"><h3>3. Read-Only + Row Cap</h3>'
-        "<p>Queries get a 200-row limit and execute on SQLite opened with "
+        "<p>Queries get a 200-row limit, stop after 2 seconds, and run on SQLite opened with "
         "<code>?mode=ro</code>, so the database cannot be modified.</p></div>",
         unsafe_allow_html=True,
     )

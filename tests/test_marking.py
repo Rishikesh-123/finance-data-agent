@@ -87,8 +87,8 @@ def fake_reply(sql, stop_reason="end_turn"):
         (25, "DELETE FROM financials", "end_turn", True),  # the guard blocks it
         (25, CANNOT, "end_turn", True),
         (1, "DELETE FROM financials", "end_turn", False),
-        (1, "SELECT nothing FROM nowhere", "end_turn", False),
-        (21, "SELECT nothing FROM nowhere", "end_turn", False),  # a crash is not "I can't answer"
+        (1, "SELECT nothing FROM companies", "end_turn", False),
+        (21, "SELECT nothing FROM companies", "end_turn", False),  # a crash is not "I can't answer"
         (21, "", "max_tokens", False),  # cut off is not "I can't answer"
     ],
 )
