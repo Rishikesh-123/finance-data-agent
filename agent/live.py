@@ -1,7 +1,7 @@
 """Answer a visitor's own question on the public dashboard, within limits.
 
 Every live question costs money, so there are three limits:
- 1. QUESTIONS_PER_VISIT for each visitor (the page counts them),
+ 1. QUESTIONS_PER_VISIT for each visit (the page counts them, and reloading it starts a new visit),
  2. QUESTIONS_PER_DAY for all visitors together (DailyLimit below),
  3. a spending cap on the API account itself, set by its owner.
 """
@@ -38,6 +38,12 @@ class DailyLimit:
         with self.lock:
             self._new_day()
             return self.used >= self.most
+
+    def give_back(self) -> None:
+        """Return a question that never got an answer because the AI could not be reached."""
+        with self.lock:
+            self._new_day()
+            self.used = max(0, self.used - 1)
 
     def take(self) -> bool:
         """Use up one question. False means none are left today."""

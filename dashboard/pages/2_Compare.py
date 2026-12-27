@@ -12,7 +12,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
-from dashboard.style import COLORS, NAMES, footer, hero, panel_header, sidebar_note
+from dashboard.style import NAME_COLORS, NAMES, footer, hero, panel, panel_header, show_chart, sidebar_note
 
 st.set_page_config(page_title="Compare companies", page_icon="📈", layout="wide")
 
@@ -25,10 +25,10 @@ METRICS = {
         "scale": 1e9,
         "format": ":.1f",
     },
-    "YoY revenue growth (%)": {
+    "Revenue growth vs a year ago (%)": {
         "view": "v_growth",
         "column": "yoy_growth_pct",
-        "y_label": "YoY revenue growth (%)",
+        "y_label": "Revenue growth vs a year ago (%)",
         "scale": 1.0,
         "format": ":.1f",
     },
@@ -70,22 +70,22 @@ sidebar_note()
 
 hero(
     "Compare companies",
-    "Choose companies, a metric, and a year range to compare quarterly trends from finance.db.",
-    tag="Trend Explorer",
+    "Pick companies, a figure and the years, and see how each one moved, quarter by quarter.",
+    tag="Trends",
 )
 
-# Compact single-row filter bar inside a white card
-with st.container(border=True):
-    f1, f2, f3 = st.columns([2.2, 1.1, 1.3], vertical_alignment="bottom")
-    with f1:
-        selected_tickers = st.multiselect(
-            "Companies",
-            options=list(NAMES.keys()),
-            default=list(NAMES.keys()),
-            format_func=lambda t: f"{NAMES[t]} ({t})",
-        )
+with panel("filters"):
+    # The companies get a row of their own, so no name is cut off.
+    selected_tickers = st.pills(
+        "Companies",
+        options=list(NAMES),
+        default=list(NAMES),
+        format_func=NAMES.get,
+        selection_mode="multi",
+    )
+    f2, f3 = st.columns(2, gap="large")
     with f2:
-        metric_label = st.selectbox("Metric", options=list(METRICS.keys()))
+        metric_label = st.selectbox("Figure", options=list(METRICS))
 
     cfg = METRICS[metric_label]
     raw_df = load_view(cfg["view"])
@@ -121,19 +121,17 @@ if filtered.empty:
     footer()
     st.stop()
 
-# Chart card
-with st.container(border=True):
+with panel("chart"):
     panel_header(
         f"{metric_label} ({year_range[0]}–{year_range[1]})",
-        f"SQL view: {cfg['view']} · Column: {cfg['column']}",
+        "One point per quarter",
     )
-    company_colors = {NAMES[t]: COLORS[t] for t in COLORS}
     fig = px.line(
         filtered,
         x="period_dt",
         y="display_value",
         color="company",
-        color_discrete_map=company_colors,
+        color_discrete_map=NAME_COLORS,
         markers=True,
         hover_data={
             "period_dt": False,
@@ -153,23 +151,18 @@ with st.container(border=True):
         height=420,
         hovermode="x unified",
         margin=dict(l=0, r=16, t=14, b=4),
-        plot_bgcolor="rgba(0,0,0,0)",
-        paper_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
-        xaxis=dict(gridcolor="#e2e8f0"),
-        yaxis=dict(gridcolor="#e2e8f0", zerolinecolor="#94a3b8"),
     )
-    st.plotly_chart(fig, width="stretch")
+    show_chart(fig, key="chart_compare")
     st.caption(
-        "Note: YoY growth is left out when the SEC data lacks the quarter one year earlier. "
-        "See the **About** page for details."
+        "Growth is left out where the filings lack the quarter one year earlier. See the **About** page for details."
     )
 
 # Summary table card with CSV download button aligned in the header row
-with st.container(border=True):
+with panel("summary"):
     t_head, t_btn = st.columns([3, 1], vertical_alignment="center")
     with t_head:
-        panel_header("Summary Table", "Stats calculated across the selected year window")
+        panel_header("Summary", "Worked out over the years you picked")
 
     summary_rows = []
     for ticker in selected_tickers:
@@ -180,13 +173,12 @@ with st.container(border=True):
         summary_rows.append(
             {
                 "Company": NAMES[ticker],
-                "Ticker": ticker,
-                "Latest quarter": latest["period_end"],
                 f"Latest {metric_label}": round(float(latest["display_value"]), 1),
                 "Average": round(float(sub["display_value"].mean()), 1),
                 "Low": round(float(sub["display_value"].min()), 1),
                 "High": round(float(sub["display_value"].max()), 1),
                 "Quarters": len(sub),
+                "Latest quarter": latest["period_dt"],
             }
         )
 
@@ -203,6 +195,11 @@ with st.container(border=True):
             width="stretch",
         )
 
-    st.dataframe(summary_df, hide_index=True, width="stretch")
+    st.dataframe(
+        summary_df,
+        hide_index=True,
+        width="stretch",
+        column_config={"Latest quarter": st.column_config.DateColumn(format="MMM D, YYYY")},
+    )
 
 footer()
