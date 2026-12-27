@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config import CLEAN_DIR, COMPANIES, DB_PATH, METRIC_TAGS, RAW_DIR, ROOT   # noqa: E402
+from config import CLEAN_DIR, COMPANIES, DB_PATH, METRIC_TAGS, RAW_DIR, ROOT, SEC_FACTS_PATH  # noqa: E402
 
 
 def extract(ticker: str) -> pd.DataFrame:
@@ -114,6 +114,7 @@ def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
 def main() -> None:
     raw = pd.concat([extract(t) for t in COMPANIES], ignore_index=True)
     print(f"extracted {len(raw):,} raw facts")
+    raw[["ticker", "metric", "tag", "start", "end", "val", "form", "fp", "filed"]].to_csv(SEC_FACTS_PATH, index=False)
     tidy = clean(raw)
     CLEAN_DIR.mkdir(parents=True, exist_ok=True)
     tidy.to_csv(CLEAN_DIR / "financials_quarterly.csv", index=False)

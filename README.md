@@ -77,7 +77,7 @@ Views (`sql/views.sql`) build on these: `v_company_names` and `v_revenue_by_quar
 
 Cleaning is where most of the real work went (see `docs/cleaning_log.md`). One example: a quality check showed Microsoft missing its fiscal Q4 2022. The cause was the order of steps in the ETL (duplicates were removed before the 10-K filter, so the official copy was discarded). Fixing the order recovered 36 rows across all companies. The remaining gaps are real shortages in the SEC data (for example, early years of some companies).
 
-The data is as of the newest SEC filing loaded, shown at the top of the Overview page. Selected figures were spot-checked against SEC filings.
+The data is as of the newest SEC filing loaded, shown at the top of the Overview page. A test (`tests/test_sec_match.py`) compares all 1,612 stored values with a saved copy of the SEC's figures (`data/sec_facts.csv`): 1,353 are reported by the companies and 259 are fourth quarters worked out from the full year. Changing any one value by a single dollar makes the test fail. Selected figures were also checked by hand in the filings.
 
 ## Accuracy
 
@@ -126,7 +126,8 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 | `sql/` | Schema, views and data-quality checks |
 | `agent/` | Prompt and question-to-SQL, safety guard, chart selection |
 | `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
-| `tests/` | Guard and growth tests, and 30 accuracy questions with their answer key and the script that runs them |
+| `data/` | `sec_facts.csv`, the SEC figures that `finance.db` was built from |
+| `tests/` | Guard, growth and SEC-match tests, and 30 accuracy questions with their answer key and the script that runs them |
 | `docs/` | Business question, cleaning log, sample questions |
 
 ## Limitations
