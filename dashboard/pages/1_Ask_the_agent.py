@@ -28,6 +28,7 @@ from dashboard.answers import (
     readable_table,
     time_column,
 )
+from dashboard.filings import filings_for_answer, show_filings
 from dashboard.style import NAME_COLORS, footer, headline, hero, panel, panel_header, section_heading, show_chart, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
@@ -150,6 +151,20 @@ def show_result(entry: dict, key: str) -> None:
         show_chart(chart, key=f"chart_{key}")
     if len(df) > 1:
         show_table(df)
+    show_sources(entry)
+
+
+def show_sources(entry: dict) -> None:
+    """Links to the filings behind the answer, when its rows say which quarters it used."""
+    parts = filings_for_answer(result_table(entry), entry["sql"])
+    with st.expander("Check it in the SEC filings"):
+        if parts.empty:
+            st.markdown(
+                "This answer doesn't list the quarters it used, so there is no filing to point at. "
+                "The **Compare** page links every quarter to its filing."
+            )
+        else:
+            show_filings(parts)
 
 
 def show_working(entry: dict) -> None:

@@ -1,5 +1,8 @@
 """About page: data source, Q4 calculation, database coverage, and honest limits."""
 
+import json
+from datetime import date
+
 import pandas as pd
 import streamlit as st
 
@@ -36,6 +39,26 @@ def load_coverage() -> pd.DataFrame:
     conn.close()
     df["company"] = df["ticker"].map(NAMES)
     return df
+
+
+@st.cache_data
+def load_score() -> dict:
+    """Work out the accuracy score from the newest saved test run."""
+    folder = _Path(__file__).resolve().parents[2] / "tests" / "accuracy"
+    questions = {q["id"]: q["question"] for q in json.loads((folder / "questions.json").read_text(encoding="utf-8"))}
+    newest = sorted((folder / "results").glob("run-*.json"))[-1]
+    results = json.loads(newest.read_text(encoding="utf-8"))["results"]
+    wrong = [result["id"] for result in results if not result["passed"]]
+    day = newest.stem.split("-")[1]
+    return {
+        "date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
+        "right": len(results) - len(wrong),
+        "answers": len(results),
+        "questions": len({result["id"] for result in results}),
+        "wrong": set(wrong),
+        "failed": [f'"{questions[number]}" ({wrong.count(number)} of {sum(r["id"] == number for r in results)} times)'
+                   for number in sorted(set(wrong))],
+    }
 
 
 sidebar_note()
@@ -91,6 +114,25 @@ with right:
         unsafe_allow_html=True,
     )
 
+score = load_score()
+with panel("score"):
+    panel_header(
+        f"Accuracy test: {score['right']} of {score['answers']} answers right",
+        f"{score['questions']} questions, each asked {score['answers'] // score['questions']} times, on {nice_date(score['date'])}",
+    )
+    failed = "; ".join(score["failed"]) or "none"
+    if score["wrong"] == {25}:  # the first run's only miss, read by hand
+        failed += ". The AI refused and the data stayed the same, but in words the marking didn't accept"
+    st.markdown(
+        f"""
+        - **What it got wrong:** {failed}.
+        - **How the answers were checked:** 10 by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 can't be answered from this data, and the right reply is to say so.
+        - **What it can't tell you:** the questions name companies and dates clearly. Vaguer questions may do worse.
+
+        [See every question, query and result](https://github.com/Rishikesh-123/finance-data-agent/tree/main/tests/accuracy)
+        """
+    )
+
 # Row 3: Live DB coverage table + honest limits side-by-side
 cov_col, lim_col = st.columns([1.1, 1.3], gap="medium")
 
@@ -119,6 +161,7 @@ with lim_col:
             - **Uneven history length:** Each company's earliest SEC XBRL filing starts in a different year.
             - **Year-over-year growth:** `sql/views.sql` finds the quarter one year earlier by its date. If the SEC data lacks that quarter, growth is left empty.
             - **XBRL tag differences & rounding:** SEC tags vary over time, and derived Q4 can differ slightly from press releases due to rounding or restatements.
+            - **Made-up values:** The AI writes the query, not the answer. A query that only types in a number is refused, but not every invented value can be caught. Check a figure in its SEC filing before you rely on it.
             - **Limited live questions:** On **Ask the agent**, you get 3 live questions per visit and everyone together gets 50 a day, because each one costs money. Reloading the page starts a new visit. The rest are saved answers. The API key is never in the code.
             """
         )

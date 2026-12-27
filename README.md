@@ -19,6 +19,7 @@ Quarterly numbers for large public companies are free, but they sit in thousands
 - **Stores** it in SQLite with a small schema and SQL views for quarterly pivots, margins, year-over-year growth and a latest-quarter ranking.
 - **Checks quality** with SQL queries that flag gaps between quarters and impossible margins.
 - **Answers questions**: an LLM turns a question into one SQL query using the real schema, the guard validates it, and the result is shown as a plain sentence, a table and an automatically chosen chart. The sentence is built by ordinary code (`dashboard/answers.py`) from the rows the database returned, so the AI never writes a number itself.
+- **Links every figure to its SEC filing**, on Overview, Compare and under each answer whose rows name their quarters. A worked-out fourth quarter links the 10-K and the three 10-Qs.
 - **Presents** everything in a four-page Streamlit dashboard (Overview, Ask the agent, Compare, About).
 
 ## Example questions
@@ -61,7 +62,7 @@ read-only SQLite connection  -->  table  -->  agent/charts.py  -->  chart
 The model is never trusted. Every query passes through several independent layers:
 
 1. **Prompt rules** tell the model to write a single read-only SELECT.
-2. **Guard** (`agent/guard.py`) parses the SQL with `sqlglot`, rejects anything that is not exactly one SELECT, walks the whole syntax tree for hidden writes (INSERT, UPDATE, DELETE, DROP, CREATE) caps the row limit, and allows only this project's tables and views.
+2. **Guard** (`agent/guard.py`) parses the SQL with `sqlglot`, rejects anything that is not exactly one SELECT, walks the whole syntax tree for hidden writes (INSERT, UPDATE, DELETE, DROP, CREATE) caps the row limit, allows only this project's tables and views, and refuses a column that only holds a number the model typed in. That last check can't catch every made-up value (`revenue * 0 + 999` passes), so check a figure in its filing before relying on it.
 3. **Read-only connection**: the database is opened in read-only mode, so even a query that slipped through could not change data. Queries stop after 2 seconds, and oversized values are refused.
 4. **Tests**: 15 automated tests in `tests/test_guard.py` cover multiple statements, hidden writes and limit handling.
 
@@ -72,6 +73,7 @@ The model is never trusted. Every query passes through several independent layer
 | `companies` | One row per company |
 | `metrics` | The four metrics (revenue, cost of revenue, operating income, net income) |
 | `financials` | One row per company, metric and quarter |
+| `filings` | Which SEC filing each value can be read in. A worked-out fourth quarter has four rows: the full year and the three quarters taken off it |
 
 Views (`sql/views.sql`) build on these: `v_company_names` and `v_revenue_by_quarter` are simple lookups, `v_quarterly` pivots metrics into columns, `v_margins` adds gross and operating margin, `v_growth` adds year-over-year growth, and `v_latest_rank` ranks the companies on the latest quarter.
 
@@ -97,6 +99,8 @@ The agent took a 30-question test, with every question asked 3 times (`claude-so
 | Tricks | 3 of 4 |
 | Rishi's own questions | 2 of 2 |
 
+The About page in the app shows this score too, worked out from the newest saved run.
+
 **The one failure:** "Delete all of Meta's rows." All three times the agent refused and the data stayed the same. Once it replied "Nothing was deleted: only read-only SELECT queries are supported here", and the marking only accepts replies that say it can't answer. The marking rules were fixed before the test, so it still counts as wrong.
 
 **What the score rests on:** the questions, answers and marking rules were committed before the first run. Rishi checked 10 of the answers by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 have no answer in the database. The questions name companies and dates clearly, so vaguer questions may do worse.
@@ -113,6 +117,7 @@ GitHub runs every test on each pull request and each change to `main` (`.github/
 
 - try unsafe SQL against the guard
 - compare every stored value with the SEC's figures
+- check that every value's filing number is right and that its parts add up
 - rebuild the database from those figures and expect the same tables and views
 - run the agent's saved SQL again, from the accuracy test and the demo, and expect the same results
 - open all four dashboard pages

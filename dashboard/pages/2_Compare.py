@@ -12,6 +12,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
+from dashboard.filings import MADE_FROM, filings_for, show_filings
 from dashboard.style import NAME_COLORS, NAMES, footer, hero, panel, panel_header, show_chart, sidebar_note
 
 st.set_page_config(page_title="Compare companies", page_icon="📈", layout="wide")
@@ -201,5 +202,10 @@ with panel("summary"):
         width="stretch",
         column_config={"Latest quarter": st.column_config.DateColumn(format="MMM D, YYYY")},
     )
+    with st.expander("See the SEC filing behind each figure"):
+        quarters = set(zip(filtered["ticker"], filtered["period_end"]))
+        if "year_ago_period_end" in filtered:  # growth also uses the quarter a year earlier
+            quarters |= set(zip(filtered["ticker"], filtered["year_ago_period_end"]))
+        show_filings(filings_for(quarters, MADE_FROM.get(col_name, {col_name})))
 
 footer()

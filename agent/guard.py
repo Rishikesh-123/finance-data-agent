@@ -68,8 +68,34 @@ def tables_in(sql: str) -> set[str]:
 
 def check_tables(sql: str) -> None:
     """Allow only this project's tables and views, not SQLite's internal ones."""
+    # A WITH name may not copy an internal table's name, or it could hide a read of the real one.
+    names = {table.name.lower() for table in sqlglot.parse_one(sql, read="sqlite").find_all(exp.Table)}
+    if any(name.startswith(("sqlite_", "pragma_")) for name in names):
+        raise UnsafeSQLError("the query reads something outside the finance tables")
     if tables_in(sql) - ALLOWED_TABLES:
         raise UnsafeSQLError("the query reads something outside the finance tables")
+
+
+def check_typed_in(sql: str) -> None:
+    """Refuse a column that holds a number the model typed in, next to columns read from a table.
+
+    SELECT 999 AS apple_revenue FROM companies would look like a result from the database.
+    This can't catch every made-up value: revenue * 0 + 999 still passes.
+    """
+    root = sqlglot.parse_one(sql, read="sqlite")
+    if not tables_in(sql):
+        return  # reads no table at all: agent/live.py never shows that as a result
+    if root.find(exp.Values):
+        raise UnsafeSQLError("typed-in rows are not allowed")
+    for select in root.find_all(exp.Select):
+        if isinstance(select.parent, exp.Exists):
+            continue  # EXISTS (SELECT 1 ...) only asks whether a row is there
+        for column in select.expressions:
+            if column.find(exp.Column, exp.Star, exp.Count, exp.Window, exp.Subquery):
+                continue
+            typed = [text.name for text in column.find_all(exp.Literal)]
+            if any(character.isdigit() for text in typed for character in text):
+                raise UnsafeSQLError("a column holds only a typed-in number")
 
 
 def limited_connection(db_path: Path) -> sqlite3.Connection:

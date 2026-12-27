@@ -192,6 +192,14 @@ section[data-testid="stSidebar"] > div {
     margin-top: 6px;
 }
 .kpi-delta + .kpi-line { margin-top: 10px; }
+.kpi-source {
+    font-size: 0.76rem;
+    color: #475569;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+}
+.kpi-source a { color: #1d4ed8; }
 .kpi-line strong { color: #0f172a; }
 
 /* White bordered panel look for chart containers and tables */
@@ -372,10 +380,18 @@ def section_heading(text: str) -> None:
     st.markdown(f'<h2 class="section-heading">{html.escape(text)}</h2>', unsafe_allow_html=True)
 
 
+def filing_links(filings: list[tuple[str, str]]) -> str:
+    links = ", ".join(
+        f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{html.escape(form)}</a>' for form, url in filings
+    )
+    return f'<div class="kpi-source">SEC filing{"s" if len(filings) > 1 else ""}: {links}</div>'
+
+
 def kpi_strip(items: list[dict]) -> None:
     """Render the company cards in one grid, each with its company's colour accent.
 
-    Each item needs: company, ticker, value, delta_text, is_positive, lines (pairs of label and figure).
+    Each item needs: company, ticker, value, delta_text, is_positive, lines (pairs of label and figure),
+    filings (pairs of form name and link).
     """
     cards = []
     for item in items:
@@ -392,7 +408,7 @@ def kpi_strip(items: list[dict]) -> None:
             f"</div>"
             f'<div class="kpi-value">{html.escape(item["value"])} <small>revenue</small></div>'
             f'<span class="{delta_class}">{html.escape(item["delta_text"])}</span>'
-            f"{lines}</div>"
+            f"{lines}{filing_links(item['filings'])}</div>"
         )
     st.markdown(
         f'<div class="kpi-strip"><div class="kpi-grid">{"".join(cards)}</div></div>',
