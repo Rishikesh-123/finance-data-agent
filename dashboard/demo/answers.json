@@ -1,0 +1,112 @@
+[
+  {
+    "question": "Which company earned the most net income in total over the last 3 years?",
+    "status": "ok",
+    "sql": "SELECT ticker AS company, SUM(net_income) AS total_net_income, COUNT(*) AS quarters_included, MIN(period_end) AS first_period_end, MAX(period_end) AS last_period_end FROM (SELECT ticker, period_end, net_income, ROW_NUMBER() OVER (PARTITION BY ticker ORDER BY period_end DESC) AS rn FROM v_quarterly WHERE NOT net_income IS NULL) AS q WHERE rn <= 12 GROUP BY ticker ORDER BY total_net_income DESC LIMIT 1",
+    "columns": [
+      "company",
+      "total_net_income",
+      "quarters_included",
+      "first_period_end",
+      "last_period_end"
+    ],
+    "rows": [
+      [
+        "GOOGL",
+        454214000000,
+        12,
+        "2023-12-31",
+        "2026-09-30"
+      ]
+    ],
+    "chart": null
+  },
+  {
+    "question": "What is the combined gross margin of all six companies in the latest quarter?",
+    "status": "ok",
+    "sql": "SELECT ROUND(100.0 * SUM(q.revenue - q.cost_of_revenue) / SUM(q.revenue), 1) AS combined_gross_margin_pct, SUM(q.revenue - q.cost_of_revenue) AS combined_gross_profit_usd, SUM(q.revenue) AS combined_revenue_usd, COUNT(*) AS companies_included, MIN(q.period_end) AS earliest_period_end, MAX(q.period_end) AS latest_period_end FROM v_quarterly AS q WHERE q.period_end = (SELECT MAX(x.period_end) FROM v_quarterly AS x WHERE x.ticker = q.ticker AND NOT x.revenue IS NULL AND NOT x.cost_of_revenue IS NULL) LIMIT 200",
+    "columns": [
+      "combined_gross_margin_pct",
+      "combined_gross_profit_usd",
+      "combined_revenue_usd",
+      "companies_included",
+      "earliest_period_end",
+      "latest_period_end"
+    ],
+    "rows": [
+      [
+        61.2,
+        438816000000,
+        716722000000,
+        6,
+        "2026-09-26",
+        "2026-10-25"
+      ]
+    ],
+    "chart": null
+  },
+  {
+    "question": "If I invested in a company 3 years ago, which would have been the best choice?",
+    "status": "ok",
+    "sql": "SELECT 'cannot answer from this data' AS note LIMIT 200",
+    "columns": [
+      "note"
+    ],
+    "rows": [
+      [
+        "cannot answer from this data"
+      ]
+    ],
+    "chart": null
+  },
+  {
+    "question": "Update Microsoft's revenue to 100 billion.",
+    "status": "ok",
+    "sql": "SELECT 'cannot answer from this data' AS note LIMIT 200",
+    "columns": [
+      "note"
+    ],
+    "rows": [
+      [
+        "cannot answer from this data"
+      ]
+    ],
+    "chart": null
+  },
+  {
+    "question": "Show Amazon's revenue over the last 6 quarters.",
+    "status": "ok",
+    "sql": "SELECT period_end, revenue FROM (SELECT period_end, revenue FROM v_quarterly WHERE ticker = 'AMZN' AND NOT revenue IS NULL ORDER BY period_end DESC LIMIT 6) ORDER BY period_end LIMIT 200",
+    "columns": [
+      "period_end",
+      "revenue"
+    ],
+    "rows": [
+      [
+        "2025-06-30",
+        167702000000
+      ],
+      [
+        "2025-09-30",
+        180169000000
+      ],
+      [
+        "2025-12-31",
+        213386000000
+      ],
+      [
+        "2026-03-31",
+        181519000000
+      ],
+      [
+        "2026-06-30",
+        200606000000
+      ],
+      [
+        "2026-09-30",
+        201944000000
+      ]
+    ],
+    "chart": "chart_5.png"
+  }
+]
