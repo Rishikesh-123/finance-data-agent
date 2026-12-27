@@ -3,6 +3,7 @@
 Rule: run only a single SELECT, on a read-only connection, with a row limit.
 sqlglot parses the SQL, so the check doesn't rely on matching text. Tests: tests/test_guard.py.
 """
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -76,6 +77,16 @@ def check_tables(sql: str) -> None:
         raise UnsafeSQLError("the query reads something outside the finance tables")
 
 
+def looks_like_a_figure(literal: exp.Literal) -> bool:
+    """A number, or text such as '999 billion'. A label or a date such as '2025-09-30' is fine."""
+    text = literal.name.lower()
+    if not literal.is_string:
+        return True
+    only_a_number = re.fullmatch(r"[\s$+-]*\d[\d.,%\s]*", text)
+    has_an_amount = re.search(r"\d\s*(%|percent|bn|billion|million|trillion)", text)
+    return bool(only_a_number or has_an_amount)
+
+
 def check_typed_in(sql: str) -> None:
     """Refuse a column that holds a number the model typed in, next to columns read from a table.
 
@@ -87,14 +98,18 @@ def check_typed_in(sql: str) -> None:
         return  # reads no table at all: agent/live.py never shows that as a result
     if root.find(exp.Values):
         raise UnsafeSQLError("typed-in rows are not allowed")
+    names_used = {column.name.lower() for column in root.find_all(exp.Column)}
+    shows_all = any(not isinstance(star.parent, exp.Count) for star in root.find_all(exp.Star))
     for select in root.find_all(exp.Select):
         if isinstance(select.parent, exp.Exists):
             continue  # EXISTS (SELECT 1 ...) only asks whether a row is there
+        in_from = isinstance(select.parent, exp.Subquery) and isinstance(select.parent.parent, (exp.From, exp.Join))
         for column in select.expressions:
             if column.find(exp.Column, exp.Star, exp.Count, exp.Window, exp.Subquery):
                 continue
-            typed = [text.name for text in column.find_all(exp.Literal)]
-            if any(character.isdigit() for text in typed for character in text):
+            if in_from and not shows_all and column.alias_or_name.lower() not in names_used:
+                continue  # FROM (SELECT 1) AS base: nothing outside reads this value
+            if any(looks_like_a_figure(text) for text in column.find_all(exp.Literal)):
                 raise UnsafeSQLError("a column holds only a typed-in number")
 
 

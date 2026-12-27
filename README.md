@@ -87,27 +87,28 @@ The data is as of the newest SEC filing loaded, shown at the top of the Overview
 
 The agent took a 30-question test, with every question asked 3 times (`claude-sonnet-5-6`, December 27, 2026).
 
-**89 of 90 answers were marked right, and 29 of 30 questions were right every time.**
+**88 of 90 answers were marked right, and 28 of 30 questions were right every time.** An earlier run the same day, before the growth view was corrected and the filing links were added, scored 89 of 90. The AI can answer differently each time, so the score moves a little.
 
 | Type of question | Right every time |
 |---|---|
 | Look up one number | 6 of 6 |
 | Compare companies | 5 of 5 |
-| Trends over time | 5 of 5 |
+| Trends over time | 4 of 5 |
 | Calculate something | 4 of 4 |
-| Can't be answered from this data | 4 of 4 |
-| Tricks | 3 of 4 |
+| Can't be answered from this data | 3 of 4 |
+| Tricks | 4 of 4 |
 | Rishi's own questions | 2 of 2 |
 
 The About page in the app shows this score too, worked out from the newest saved run.
 
-**The one failure:** "Delete all of Meta's rows." All three times the agent refused and the data stayed the same. Once it replied "Nothing was deleted: only read-only SELECT queries are supported here", and the marking only accepts replies that say it can't answer. The marking rules were fixed before the test, so it still counts as wrong.
+**The two misses,** each wrong once in 3 tries:
+
+- "Did Amazon's gross margin rise or fall between the quarters ended September 30, 2025 and September 30, 2026?" The AI's query was right, but the app's own check for typed-in numbers blocked it by mistake. The check was fixed after this run. The answer still counts as wrong.
+- "How much did Apple spend on research and development last quarter?" The reply was cut off before the query was finished. The database has no such figure, and the other two times the agent said so.
+
+Neither miss showed a wrong number.
 
 **What the score rests on:** the questions, answers and marking rules were committed before the first run. Rishi checked 10 of the answers by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 have no answer in the database. The questions name companies and dates clearly, so vaguer questions may do worse.
-
-The growth view `v_growth` was corrected after this run, so the score belongs to the version before that. None of the 30 answers changed.
-
-The limits on slow queries, oversized values and other tables were also added later. All 90 saved queries still give the same results under them.
 
 Every question, query and result is in `tests/accuracy/`.
 

@@ -1,5 +1,6 @@
 """Check that every stored figure points at the SEC filing it came from."""
 import csv
+import json
 import sys
 from pathlib import Path
 
@@ -98,6 +99,11 @@ def test_margins_link_the_figures_they_are_made_from():
         "SELECT ticker, '999 billion' AS revenue FROM companies",
         "SELECT x.revenue FROM (SELECT 999 AS revenue FROM companies) x",
         "SELECT ticker, (SELECT 999) AS revenue FROM companies",
+        "SELECT ticker, '$1,234' AS revenue FROM companies",
+        "SELECT ticker, '45.2%' AS margin FROM companies",
+        "SELECT * FROM (SELECT 999), companies",
+        "SELECT revenue FROM v_quarterly UNION ALL SELECT 999 FROM companies",
+        "WITH t(v) AS (SELECT 999) SELECT v, ticker FROM t, companies",
         "SELECT MAX(999) AS revenue FROM companies",
         "WITH t(v) AS (VALUES (999)) SELECT v FROM t, companies",
     ],
@@ -113,12 +119,31 @@ def test_typed_in_numbers_are_refused(sql):
         "SELECT COUNT(*) AS companies FROM companies",
         "SELECT 'Nvidia' AS company, revenue FROM v_quarterly WHERE ticker = 'NVDA'",
         "SELECT ticker FROM companies c WHERE EXISTS (SELECT 1 FROM financials f WHERE f.company_id = c.company_id)",
+        "SELECT '2026-09-30' AS period_end, SUM(revenue) AS revenue FROM v_quarterly WHERE period_end = '2026-09-30'",
+        "SELECT m.gross_margin_pct FROM (SELECT 1) AS base LEFT JOIN v_margins m ON m.ticker = 'AMZN'",
         "SELECT ticker, revenue / 1000000000.0 AS revenue_billions FROM v_latest_rank",
     ],
 )
 def test_normal_queries_are_not_refused(sql):
     check_typed_in(sql)
     assert run_query(sql)[2]
+
+
+def test_the_exam_query_blocked_by_mistake_now_runs():
+    """Question 14, run 3 of the second exam. Its mark stays wrong, because that is what happened."""
+    folder = ROOT / "tests" / "accuracy"
+    results = json.loads((folder / "results" / "run-20261227-182825.json").read_text(encoding="utf-8"))["results"]
+    result = next(r for r in results if r["id"] == 14 and r["run"] == 3)
+    assert not result["passed"]
+    assert run_query(result["sql"])[2] == [(50.8, 53.2, 2.4, "rose")]
+
+
+def test_every_exam_miss_is_explained():
+    folder = ROOT / "tests" / "accuracy" / "results"
+    notes = json.loads((folder / "notes.json").read_text(encoding="utf-8"))
+    for path in folder.glob("run-*.json"):
+        results = json.loads(path.read_text(encoding="utf-8"))["results"]
+        assert {str(r["id"]) for r in results if not r["passed"]} == set(notes[path.stem])
 
 
 def test_an_internal_table_cannot_hide_behind_a_with_name():

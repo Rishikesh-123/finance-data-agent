@@ -154,7 +154,9 @@ def test_every_exam_answer_gets_a_sentence_with_only_its_own_numbers():
             assert found in {money(v) for v in figures}, (result["id"], text)
             checked += 1
         for found in re.findall(r"(-?[\d.,]+)%[,.)]", text.replace("20%", "")):
-            assert found in {f"{v:,.1f}" for v in figures}, (result["id"], text)
+            # A text cell can hold percentages too, such as "NVDA (103.2%)".
+            in_text = [str(cell) for row in result["rows"] for cell in row if isinstance(cell, str)]
+            assert found in {f"{v:,.1f}" for v in figures} or any(f"{found}%" in cell for cell in in_text), (result["id"], text)
             checked += 1
         table, _ = readable_table(df)
         assert table.shape == df.shape
