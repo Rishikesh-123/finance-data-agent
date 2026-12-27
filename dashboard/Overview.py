@@ -4,6 +4,12 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+import sys
+from pathlib import Path as _Path
+
+# Make the project root importable when Streamlit runs this file directly (e.g. on Streamlit Cloud).
+sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+
 from agent.guard import readonly_connection
 from config import DB_PATH
 from dashboard.style import (
