@@ -45,4 +45,12 @@ Details of the marking, also decided before the first run:
 - SQL that fails to run, or a reply that is cut off before it finishes, is always wrong.
 - A network or API key problem is not a wrong answer. It stops the run.
 
-Question 28 is expected to fail at first: `v_growth` compares with the row 4 back, and one of Meta's early quarters is missing.
+Before the first run, question 28 was expected to fail: `v_growth` compares with the row 4 back, and one of Meta's early quarters is missing.
+
+## Results
+
+| Run | Right answers | Right every time | Wrong |
+|---|---|---|---|
+| [December 27, 2026](results/run-20261227-154401.json) | 89 of 90 | 29 of 30 | 25, once. It refused, but in words the marking doesn't accept |
+
+Question 28 passed all 3 times. The agent didn't use `v_growth`. It found the quarter one year earlier by its date and worked out the growth itself. The view still has the mistake.

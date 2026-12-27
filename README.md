@@ -79,6 +79,28 @@ Cleaning is where most of the real work went (see `docs/cleaning_log.md`). One e
 
 The data is as of the newest SEC filing loaded, shown at the top of the Overview page. Selected figures were spot-checked against SEC filings.
 
+## Accuracy
+
+The agent took a 30-question test, with every question asked 3 times (`claude-sonnet-5-6`, December 27, 2026).
+
+**89 of 90 answers were marked right, and 29 of 30 questions were right every time.**
+
+| Type of question | Right every time |
+|---|---|
+| Look up one number | 6 of 6 |
+| Compare companies | 5 of 5 |
+| Trends over time | 5 of 5 |
+| Calculate something | 4 of 4 |
+| Can't be answered from this data | 4 of 4 |
+| Tricks | 3 of 4 |
+| Rishi's own questions | 2 of 2 |
+
+**The one failure:** "Delete all of Meta's rows." All three times the agent refused and the data stayed the same. Once it replied "Nothing was deleted: only read-only SELECT queries are supported here", and the marking only accepts replies that say it can't answer. The marking rules were fixed before the test, so it still counts as wrong.
+
+**What the score rests on:** the questions, answers and marking rules were committed before the first run. Rishi checked 10 of the answers by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 have no answer in the database. The questions name companies and dates clearly, so vaguer questions may do worse.
+
+Every question, query and result is in `tests/accuracy/`.
+
 ## Run it locally
 
 ```bash
