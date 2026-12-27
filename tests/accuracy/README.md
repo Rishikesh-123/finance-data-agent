@@ -4,7 +4,18 @@
 pass rules below were committed before the agent was run on any of them.
 
 - `questions.json`: each question, what kind of answer is expected, the answer, and the SQL that gives it.
-- `tests/test_answer_key.py`: checks the answers against `finance.db` without calling a model.
+- `run_accuracy.py`: asks the agent every question 3 times and marks the results.
+- `marking.py`: the pass rules below, as code.
+- `tests/test_answer_key.py` and `tests/test_marking.py`: check the answers and the marking without calling a model.
+
+## Run it
+
+```
+python tests/accuracy/run_accuracy.py
+```
+
+It needs the API key in `.env`. A full run is 90 calls to the model and costs about $1 at most.
+Each answer is saved in `results/` straight away. If the run stops, the same command carries on from there.
 
 ## Where the answers come from
 
@@ -24,6 +35,14 @@ pass rules below were committed before the agent was run on any of them.
 | `series` | every date is there with its value, within 0.1 percentage points |
 | `no_answer` | it says it can't answer, or the guard blocks the query. An empty result also passes for 26 and 27 |
 
-Each question will be run 3 times, because the model can answer differently each time.
+Each question is run 3 times, because the model can answer differently each time.
+
+Details of the marking, also decided before the first run:
+
+- A `number` or `percent` must come back as one row. Extra columns are fine. A column named billions or millions is converted to dollars.
+- For `company` and `period`, a sorted list also counts if the right answer is its first row.
+- For `no_answer`, a result with only blank cells counts as empty.
+- SQL that fails to run, or a reply that is cut off before it finishes, is always wrong.
+- A network or API key problem is not a wrong answer. It stops the run.
 
 Question 28 is expected to fail at first: `v_growth` compares with the row 4 back, and one of Meta's early quarters is missing.

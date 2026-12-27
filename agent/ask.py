@@ -52,18 +52,25 @@ def schema_text() -> str:
     conn.close()
     return "\n\n".join(row[0] for row in rows)
 
-def generate_sql(question: str) -> str:
-    """Step 3: ask the model for SQL."""
+def ask_model(question: str):
+    """Step 2: send the question to the model and return its whole reply."""
     import anthropic
 
     client = anthropic.Anthropic()  # finds the key from .env by itself
     prompt = PROMPT.format(schema=schema_text(), question=question)
-    reply = client.messages.create(
+    return client.messages.create(
         model=MODEL,
         max_tokens=800,
         messages=[{"role": "user", "content": prompt}],
     )
+
+def sql_from(reply) -> str:
+    """Step 3: keep only the text of the reply, which is the SQL."""
     return "".join(block.text for block in reply.content if block.type == "text")
+
+def generate_sql(question: str) -> str:
+    """Steps 2 and 3 together: question in, SQL out."""
+    return sql_from(ask_model(question))
 
 def run_query(sql: str):
     """Step 4: check the AI's SQL, then run it read-only."""
