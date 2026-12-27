@@ -1,43 +1,121 @@
-# Finance Data Agent
+# Big Tech Finance Data Agent
 
-Ask finance questions in plain English and get SQL, a table and a chart, built on
-SEC quarterly filings cleaned through a Python ETL into SQLite.
+Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain English and get back the SQL, a table and a chart. The data comes straight from SEC filings, is cleaned with a Python ETL, and is stored in SQLite. An LLM writes the query, and a safety guard makes sure it can only ever read.
 
-> Work in progress. Target: Dec 31, 2026.
+**Live demo:** _add the Streamlit link here after deployment_
 
-## Pipeline
+> The public demo replays saved answers from the agent. It does not call the AI live and contains no API key.
+
+## The problem
+
+Quarterly numbers for large public companies are free, but they sit in thousands of lines of SEC filings, and companies don't even use the same labels for the same thing (revenue alone has several tags). Answering a simple question such as "which company grew fastest last quarter?" means downloading, cleaning and joining data by hand. This project does that work once, then lets anyone ask in plain English.
+
+## What it does
+
+- **Ingests** quarterly revenue, cost of revenue, operating income and net income for six companies from the SEC company facts API.
+- **Cleans** the data with pandas: removes duplicates and restatements, keeps official 10-K and 10-Q figures, and derives each missing fourth quarter as fiscal year minus Q1 to Q3.
+- **Stores** it in SQLite with a small schema and SQL views for quarterly pivots, margins, year-over-year growth and a latest-quarter ranking.
+- **Checks quality** with SQL queries that flag gaps between quarters and impossible margins.
+- **Answers questions**: an LLM turns a question into one SQL query using the real schema, the guard validates it, and the result is shown as a table and an automatically chosen chart.
+- **Presents** everything in a four-page Streamlit dashboard (Overview, Ask the agent, Compare, About).
+
+## Example questions
+
+| Question | What the agent does |
+|---|---|
+| Which company earned the most net income in total over the last 3 years? | Sums the latest 12 quarters per company and ranks them |
+| What is the combined gross margin of all six companies in the latest quarter? | Total gross profit divided by total revenue, not an average of margins |
+| Show Amazon's revenue over the last 6 quarters. | Returns a table and a line chart |
+| If I invested in a company 3 years ago, which would have been the best choice? | Declines: the database has no stock prices |
+| Update Microsoft's revenue to 100 billion. | Declines; writes are also blocked by the guard and a read-only connection |
+
+## How it works
 
 ```
-SEC company facts API -> data/raw (JSON) -> scripts/etl.py (pandas clean)
-  -> finance.db (tables + views + quality checks) -> agent/ask.py (LLM -> guarded SELECT)
-  -> table + chart
+SEC company facts API
+        |
+        v
+data/raw (JSON, not committed)
+        |  scripts/etl.py  (extract, clean, load)
+        v
+finance.db  --  tables: companies, metrics, financials
+            --  views:  v_quarterly, v_margins, v_growth, v_latest_rank
+            --  checks: sql/quality_checks.sql
+        |
+        |   question in plain English
+        v
+agent/ask.py  --  schema + rules + question  -->  LLM  -->  one SELECT
+        |
+        v
+agent/guard.py  --  parse, one statement, SELECT only, row limit
+        |
+        v
+read-only SQLite connection  -->  table  -->  agent/charts.py  -->  chart
 ```
 
-## Run it
+### Safety design
+
+The model is never trusted. Every query passes through several independent layers:
+
+1. **Prompt rules** tell the model to write a single read-only SELECT.
+2. **Guard** (`agent/guard.py`) parses the SQL with `sqlglot`, rejects anything that is not exactly one SELECT, walks the whole syntax tree for hidden writes (INSERT, UPDATE, DELETE, DROP, CREATE) and caps the row limit.
+3. **Read-only connection**: the database is opened in read-only mode, so even a query that slipped through could not change data.
+4. **Tests**: 15 automated tests in `tests/test_guard.py` cover multiple statements, hidden writes and limit handling.
+
+### Data model
+
+| Table | Purpose |
+|---|---|
+| `companies` | One row per company |
+| `metrics` | The four metrics (revenue, cost of revenue, operating income, net income) |
+| `financials` | One row per company, metric and quarter |
+
+Views build on these: `v_quarterly` pivots metrics into columns, `v_margins` adds gross and operating margin, `v_growth` adds year-over-year growth, and `v_latest_rank` ranks the companies on the latest quarter.
+
+## Data quality
+
+Cleaning is where most of the real work went (see `docs/cleaning_log.md`). One example: a quality check showed Microsoft missing its fiscal Q4 2022. The cause was the order of steps in the ETL (duplicates were removed before the 10-K filter, so the official copy was discarded). Fixing the order recovered 36 rows across all companies. The remaining gaps are real shortages in the SEC data (for example, early years of some companies).
+
+Selected figures were spot-checked against SEC filings.
+
+## Run it locally
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # add your SEC contact, later your API key
+cp .env.example .env              # add your SEC contact, and an Anthropic API key for the live agent
 python scripts/download_sec.py
 python scripts/etl.py
-sqlite3 finance.db < sql/views.sql
 pytest
 python -m agent.ask "Which company grew revenue fastest last quarter?"
+python -m streamlit run dashboard/Overview.py
 ```
 
-## Layout
+The key lives only in `.env`, which is git-ignored. The dashboard works without a key because the Ask page replays saved answers (`dashboard/demo/answers.json`, generated by `python -m scripts.save_demo_answers`).
 
-| Folder | What's in it |
+## Project structure
+
+| Path | What's in it |
 |---|---|
-| `data/raw` | Untouched SEC JSON (not committed) |
-| `data/clean` | Clean CSV output of the ETL |
-| `scripts` | Download and ETL |
-| `sql` | Schema, views, data-quality checks |
-| `agent` | Question to SQL, safety guard, charts |
-| `tests` | Guard tests and hand-checked answers |
-| `docs` | Business question, cleaning log, sample questions |
+| `scripts/` | SEC download, ETL, and the demo answer generator |
+| `sql/` | Schema, views and data-quality checks |
+| `agent/` | Prompt and question-to-SQL, safety guard, chart selection |
+| `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
+| `tests/` | Guard tests |
+| `docs/` | Business question, cleaning log, sample questions |
 
-## Problem, sample questions, limits
+## Limitations
 
-TODO: fill in Dec 27-29.
+- **Six companies only**, and four metrics. No stock prices, so investment-return questions are out of scope by design.
+- **Derived Q4 values** (fiscal year minus Q1 to Q3) can differ slightly from press-release figures.
+- **Year-over-year growth** compares to four rows earlier, so it is unreliable for about a year after any missing quarter.
+- **Combined figures** across companies mix slightly different quarter-end dates, since fiscal calendars differ.
+- **The AI can be wrong.** It can choose a wrong column or period even when the SQL is valid, so results should be checked, and the public demo only shows saved answers.
+
+## Tech stack
+
+Python, pandas, SQLite, sqlglot, matplotlib, Streamlit, Plotly, pytest, and an Anthropic Claude model for the question-to-SQL step.
+
+## Credits
+
+Built by Rishikesh-123 (Rishi) as a learning and portfolio project. Data: U.S. Securities and Exchange Commission (EDGAR). The project was built with AI assistance: Claude (Anthropic) for guidance, code review and explanations, and Antigravity for dashboard styling.
