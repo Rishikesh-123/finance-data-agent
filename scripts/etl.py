@@ -74,7 +74,7 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
-    """Rebuild the tables from sql/schema.sql, then insert the cleaned rows."""
+    """Rebuild the tables from sql/schema.sql, insert the cleaned rows, then create the views."""
     conn.executescript(
     "DROP TABLE IF EXISTS financials;"
     "DROP TABLE IF EXISTS metrics;"
@@ -100,8 +100,8 @@ def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
             r.filed.strftime("%Y-%m-%d"),
     ))
     conn.executemany("INSERT INTO financials VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
-
-    
+    # The views live inside finance.db too, so a rebuilt database needs them created again.
+    conn.executescript((ROOT / "sql" / "views.sql").read_text())
 
 
 def main() -> None:
