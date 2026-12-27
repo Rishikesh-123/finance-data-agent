@@ -1,0 +1,139 @@
+"""About page: data source, Q4 calculation, database coverage, and honest limits."""
+
+import pandas as pd
+import streamlit as st
+
+from agent.guard import readonly_connection
+from config import DB_PATH
+from dashboard.style import NAMES, footer, hero, panel_header, sidebar_note
+
+st.set_page_config(page_title="About", page_icon="ℹ️", layout="wide")
+
+
+@st.cache_data
+def load_coverage() -> pd.DataFrame:
+    """Query actual date ranges and quarter counts directly from finance.db."""
+    conn = readonly_connection(DB_PATH)
+    df = pd.read_sql(
+        """
+        SELECT
+            ticker,
+            MIN(period_end) AS first_quarter,
+            MAX(period_end) AS latest_quarter,
+            COUNT(*) AS quarters
+        FROM v_quarterly
+        GROUP BY ticker
+        ORDER BY ticker
+        """,
+        conn,
+    )
+    conn.close()
+    df["company"] = df["ticker"].map(NAMES)
+    return df
+
+
+sidebar_note()
+
+hero(
+    "About this project",
+    "Data source, Q4 calculation, live database coverage, architecture, and honest limits.",
+    tag="Methodology",
+)
+
+coverage = load_coverage()
+total_quarters = int(coverage["quarters"].sum())
+earliest_date = coverage["first_quarter"].min()
+latest_date = coverage["latest_quarter"].max()
+
+# Row 1: Compact live metrics
+m1, m2, m3, m4 = st.columns(4, gap="medium")
+m1.metric("Companies", str(len(coverage)))
+m2.metric("Quarterly Rows", f"{total_quarters:,}")
+m3.metric("Earliest Period", earliest_date)
+m4.metric("Latest Period", latest_date)
+
+# Row 2: Two side-by-side methodology cards
+left, right = st.columns(2, gap="medium")
+with left:
+    st.markdown(
+        """
+        <div class="info-card">
+            <h3>Where the data comes from</h3>
+            <p>
+                Official <strong>SEC EDGAR company facts API</strong> (XBRL filings) for Apple,
+                Microsoft, Alphabet, Amazon, Meta, and Nvidia. A pandas ETL pipeline loads four
+                metrics — revenue, cost of revenue, operating income, and net income — into
+                SQLite (<code>finance.db</code>) with SQL views in <code>sql/views.sql</code>.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with right:
+    st.markdown(
+        """
+        <div class="info-card">
+            <h3>How Q4 is derived</h3>
+            <p>
+                10-Q filings report Q1, Q2, and Q3 separately, while 10-K filings usually report
+                the <strong>full fiscal year</strong> instead of standalone Q4. Q4 is derived as:
+                <code>Q4 = Full Fiscal Year − (Q1 + Q2 + Q3)</code>, giving a continuous
+                quarterly series for trend charts and YoY growth.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# Row 3: Live DB coverage table + honest limits side-by-side
+cov_col, lim_col = st.columns([1.1, 1.3], gap="medium")
+
+with cov_col:
+    with st.container(border=True):
+        panel_header("Database Coverage", "Live query from v_quarterly")
+        display_cov = coverage[["company", "ticker", "first_quarter", "latest_quarter", "quarters"]].copy()
+        display_cov.columns = ["Company", "Ticker", "First", "Latest", "Quarters"]
+        st.dataframe(display_cov, hide_index=True, width="stretch")
+
+with lim_col:
+    with st.container(border=True):
+        panel_header("Honest Limits", "Important caveats when reading these numbers")
+        st.markdown(
+            """
+            - **Different fiscal calendars:** Quarter-end dates don't always match (e.g., Nvidia ends in October vs. September for others).
+            - **Uneven history length:** Each company's earliest SEC XBRL filing starts in a different year.
+            - **`LAG(revenue, 4)` assumption:** `sql/views.sql` compares each row to the 4th *previous* row; an early missing quarter can shift YoY growth by one period.
+            - **XBRL tag differences & rounding:** SEC tags vary over time, and derived Q4 can differ slightly from press releases due to rounding or restatements.
+            - **Public demo mode:** Live AI calls are disabled on **Ask the agent** so no API key is exposed.
+            """
+        )
+
+# Row 4: Compact 4-step architecture strip
+st.markdown('<div class="section-heading">Pipeline Architecture</div>', unsafe_allow_html=True)
+a1, a2, a3, a4 = st.columns(4, gap="medium")
+with a1:
+    st.markdown(
+        '<div class="info-card"><h3>1. ETL (scripts/)</h3>'
+        "<p>Fetches SEC JSON, derives Q4, cleans metrics in pandas, loads <code>finance.db</code>.</p></div>",
+        unsafe_allow_html=True,
+    )
+with a2:
+    st.markdown(
+        '<div class="info-card"><h3>2. SQL Views (sql/)</h3>'
+        "<p><code>v_quarterly</code>, <code>v_margins</code>, <code>v_growth</code>, and <code>v_latest_rank</code>.</p></div>",
+        unsafe_allow_html=True,
+    )
+with a3:
+    st.markdown(
+        '<div class="info-card"><h3>3. Guard (agent/)</h3>'
+        "<p><code>sqlglot</code> check: 1 SELECT only, no writes, 200-row cap, <code>?mode=ro</code>.</p></div>",
+        unsafe_allow_html=True,
+    )
+with a4:
+    st.markdown(
+        '<div class="info-card"><h3>4. UI (dashboard/)</h3>'
+        "<p>Multi-page Streamlit + Plotly app reading only from the read-only DB connection.</p></div>",
+        unsafe_allow_html=True,
+    )
+
+footer()
