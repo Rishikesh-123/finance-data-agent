@@ -11,10 +11,14 @@ from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dashboard.answers import answer_sentence, kind_of, label, money, readable_table  # noqa: E402
+from dashboard.answers import answer_sentence, kind_of, label, main_metric, money, readable_table  # noqa: E402
 from dashboard.style import CSS_RULES  # noqa: E402
 
 DEMO = json.loads((ROOT / "dashboard" / "demo" / "answers.json").read_text(encoding="utf-8"))
+QUESTIONS = {
+    q["id"]: q["question"]
+    for q in json.loads((ROOT / "tests" / "accuracy" / "questions.json").read_text(encoding="utf-8"))
+}
 RUNS = sorted((ROOT / "tests" / "accuracy" / "results").glob("run-*.json"))
 ASK_PAGE = str(ROOT / "dashboard" / "pages" / "1_Ask_the_agent.py")
 
@@ -90,6 +94,47 @@ def test_sentence(columns, rows, sentence):
     assert answer_sentence(pd.DataFrame(rows, columns=columns)) == sentence
 
 
+REVENUE_AND_GROWTH = pd.DataFrame(
+    [
+        ["NVDA", "2026-07-26", 96000000000, 105.9],
+        ["MSFT", "2026-06-30", 90000000000, 17.7],
+        ["NVDA", "2026-10-25", 115844000000, 103.2],
+        ["MSFT", "2026-09-30", 92300000000, 18.8],
+    ],
+    columns=["ticker", "period_end", "revenue", "yoy_growth_pct"],
+)
+
+
+@pytest.mark.parametrize(
+    "question, metric",
+    [
+        ("How did Nvidia's and Microsoft's revenue change over the last year?", "revenue"),
+        ("Compare Nvidia and Microsoft revenue by quarter", "revenue"),
+        ("How fast did Nvidia and Microsoft grow each quarter?", "yoy_growth_pct"),
+        ("Show the growth in revenue for Nvidia and Microsoft", "yoy_growth_pct"),
+        ("Show revenue growth for Nvidia and Microsoft", "yoy_growth_pct"),
+        ("Nvidia and Microsoft, please", "yoy_growth_pct"),  # names no figure, so the last one
+    ],
+)
+def test_the_figure_shown_is_the_one_asked_about(question, metric):
+    df = REVENUE_AND_GROWTH
+    if question.startswith("Show revenue growth"):
+        df = df.rename(columns={"yoy_growth_pct": "yoy_revenue_growth_pct"})
+        metric = "yoy_revenue_growth_pct"
+    assert main_metric(df, question) == metric
+    assert main_metric(df[["ticker", "period_end", df.columns[3], "revenue"]], question) == (
+        "revenue" if "please" in question else metric
+    )
+
+
+def test_two_companies_over_time_get_a_sentence_each():
+    text = answer_sentence(REVENUE_AND_GROWTH, "How did Nvidia's and Microsoft's revenue change?")
+    assert text == (
+        "Nvidia's revenue went from $96.0 billion (Jul 26, 2026) to $115.8 billion (Oct 25, 2026). "
+        "Microsoft's revenue went from $90.0 billion (Jun 30, 2026) to $92.3 billion (Sep 30, 2026)."
+    )
+
+
 def exam_results():
     for path in RUNS:
         for result in json.loads(path.read_text(encoding="utf-8"))["results"]:
@@ -102,7 +147,7 @@ def test_every_exam_answer_gets_a_sentence_with_only_its_own_numbers():
     checked = 0
     for result in exam_results():
         df = pd.DataFrame(result["rows"], columns=result["columns"])
-        text = answer_sentence(df)
+        text = answer_sentence(df, QUESTIONS[result["id"]])
         assert text.endswith("."), result["id"]
         figures = [v for v in df.select_dtypes("number").to_numpy().ravel() if pd.notna(v)]
         for found in re.findall(r"-?\$[\d.,]+ (?:trillion|billion|million)", text):
@@ -126,7 +171,7 @@ def test_saved_answer_shows(monkeypatch, item):
     if "declined" in item:
         assert item["declined"] in [box.value for box in app.info]
     else:
-        sentence = answer_sentence(pd.DataFrame(item["rows"], columns=item["columns"]))
+        sentence = answer_sentence(pd.DataFrame(item["rows"], columns=item["columns"]), item["question"])
         assert any(sentence in html.unescape(m.value) for m in app.markdown)
 
 

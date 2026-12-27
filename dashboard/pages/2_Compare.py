@@ -173,12 +173,12 @@ with panel("summary"):
         summary_rows.append(
             {
                 "Company": NAMES[ticker],
-                "Latest quarter": latest["period_dt"],
                 f"Latest {metric_label}": round(float(latest["display_value"]), 1),
                 "Average": round(float(sub["display_value"].mean()), 1),
                 "Low": round(float(sub["display_value"].min()), 1),
                 "High": round(float(sub["display_value"].max()), 1),
                 "Quarters": len(sub),
+                "Latest quarter": latest["period_dt"],
             }
         )
 

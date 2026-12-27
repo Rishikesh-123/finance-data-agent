@@ -16,6 +16,7 @@ from agent.ask import run_query  # noqa: E402
 from agent.guard import UnsafeSQLError  # noqa: E402
 
 PAGE = str(ROOT / "dashboard" / "pages" / "1_Ask_the_agent.py")
+COUNTERS = []  # every DailyLimit a page makes
 GOOD_SQL = "SELECT ticker, revenue FROM v_latest_rank ORDER BY revenue DESC"
 
 
@@ -73,8 +74,15 @@ def page(monkeypatch):
     import streamlit as st
 
     st.cache_resource.clear()
+    make = live.DailyLimit.__init__
+    monkeypatch.setattr(live.DailyLimit, "__init__", lambda self, *args: (make(self, *args), COUNTERS.append(self))[0])
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key")
     return AppTest.from_file(PAGE, default_timeout=60)
+
+
+def daily_count() -> int:
+    """Questions used today, read from the page's own shared counter."""
+    return COUNTERS[-1].used
 
 
 def ask(app, question):
@@ -88,7 +96,7 @@ def test_visitor_gets_three_questions_then_a_thank_you(monkeypatch, page):
     for number in range(1, 4):
         app = ask(app, f"question {number}")
         assert not app.exception
-        assert len(calls) == number
+        assert len(calls) == number == daily_count()
     assert "Thanks for checking out this app" in app.success[0].value
     assert not app.text_input  # no box left to type in
     app = app.run()
@@ -100,7 +108,9 @@ def test_visitor_gets_three_questions_then_a_thank_you(monkeypatch, page):
 
 def test_a_problem_reaching_the_ai_does_not_use_up_a_question(monkeypatch, page):
     fake_ai(monkeypatch, anthropic.AnthropicError("down"))
-    app = ask(page.run(), "a question")
+    app = page.run()
+    app = ask(app, "a question")
+    assert daily_count() == 0  # nor one of today's questions for everyone
     assert "didn't use up a question" in app.warning[0].value
     assert any("3 of 3 questions left" in m.value for m in app.markdown)
 

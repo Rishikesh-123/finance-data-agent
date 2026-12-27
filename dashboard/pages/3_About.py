@@ -97,8 +97,8 @@ cov_col, lim_col = st.columns([1.1, 1.3], gap="medium")
 with cov_col:
     with panel("coverage"):
         panel_header("What the database holds", "Every quarter with data, counted live")
-        display_cov = coverage[["company", "first_quarter", "latest_quarter", "quarters"]].copy()
-        display_cov.columns = ["Company", "First", "Latest", "Quarters"]
+        display_cov = coverage[["company", "quarters", "first_quarter", "latest_quarter"]].copy()
+        display_cov.columns = ["Company", "Quarters", "First", "Latest"]
         for name in ("First", "Latest"):
             display_cov[name] = pd.to_datetime(display_cov[name])
         st.dataframe(
@@ -119,7 +119,7 @@ with lim_col:
             - **Uneven history length:** Each company's earliest SEC XBRL filing starts in a different year.
             - **Year-over-year growth:** `sql/views.sql` finds the quarter one year earlier by its date. If the SEC data lacks that quarter, growth is left empty.
             - **XBRL tag differences & rounding:** SEC tags vary over time, and derived Q4 can differ slightly from press releases due to rounding or restatements.
-            - **Limited live questions:** On **Ask the agent**, each visitor gets a few live questions, because every one costs money. The rest are saved answers. The API key is never in the code.
+            - **Limited live questions:** On **Ask the agent**, you get 3 live questions per visit and everyone together gets 50 a day, because each one costs money. Reloading the page starts a new visit. The rest are saved answers. The API key is never in the code.
             """
         )
 

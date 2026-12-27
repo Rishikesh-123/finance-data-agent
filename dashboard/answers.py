@@ -18,6 +18,15 @@ COUNT_WORDS = ("companies", "quarters", "count", "number", "num", "rank", "rn")
 SHORT_WORDS = {"yoy": "year-over-year", "avg": "average", "op": "operating", "num": "number of"}
 COMPANY_WORDS = {name.lower(): name for name in NAMES.values()}  # amazon_share is about Amazon
 UNIT_WORDS = {"usd", "pct", "percent", "points"}
+# Different words for the same thing, so a question can be matched to a column name.
+SAME_WORDS = {
+    "grew": "growth", "grow": "growth", "grows": "growth", "growing": "growth", "grown": "growth",
+    "change": "growth", "changed": "growth", "changes": "growth",
+    "margins": "margin", "revenues": "revenue", "sales": "revenue", "sold": "revenue",
+    "profits": "profit", "earned": "income", "earn": "income", "earnings": "income", "costs": "cost",
+}
+# Words in a column name that say nothing about which figure it is.
+FILLER_WORDS = UNIT_WORDS | {"yoy", "year", "over", "total", "combined", "latest", "quarter", "quarterly", "of", "in", "the"}
 
 
 def company_name(value) -> str:
@@ -102,10 +111,34 @@ def metric_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.select_dtypes("number").columns if kind_of(c) not in ("time", "count", "company")]
 
 
-def main_metric(df: pd.DataFrame) -> str | None:
-    """The figure to talk about and to draw. The AI usually puts the answer last."""
+def main_metric(df: pd.DataFrame, question: str = "") -> str | None:
+    """The figure to talk about and to draw: the one the question names.
+
+    Asking how revenue changed often returns revenue and its growth, and the answer is revenue.
+    If the question names no figure, take the last one, where the AI usually puts the answer.
+    """
     complete = [c for c in metric_columns(df) if df[c].notna().all()]
-    return complete[-1] if complete else None
+    if not complete:
+        return None
+    asked = set(re.findall(r"[a-z]+", question.lower()))
+    company, time = company_column(df), time_column(df)
+    over_time = time is not None and not (company and df[company].nunique() == len(df))
+    if over_time:
+        # "How did revenue change?" over several quarters asks for revenue itself, not for a growth rate.
+        asked -= {"change", "changed", "changes"}
+    asked = {SAME_WORDS.get(word, word) for word in asked}
+
+    def score(column: str) -> float:
+        words = {SAME_WORDS.get(w, w) for w in re.findall(r"[a-z]+", column.lower())} - FILLER_WORDS
+        return len(words & asked) - 0.5 * len(words - asked)
+
+    best = max(score(c) for c in complete)
+    if best <= 0:
+        return complete[-1]
+    tied = [c for c in complete if score(c) == best]
+    # "Revenue growth" fits revenue and yoy_growth_pct equally well, and means the growth.
+    growth = [c for c in tied if "growth" in c.lower()]
+    return (growth or tied)[-1]
 
 
 def company_column(df: pd.DataFrame) -> str | None:
@@ -154,11 +187,20 @@ def one_row_sentence(df: pd.DataFrame) -> str:
     return text + "."
 
 
-def answer_sentence(df: pd.DataFrame) -> str:
+def from_to(rows: pd.DataFrame, metric: str, time: str, who: str) -> str:
+    ordered = rows.sort_values(time)
+    start, end = ordered.iloc[0], ordered.iloc[-1]
+    return (
+        f"{who} went from {show_value(metric, start[metric])} ({short_date(start[time])}) "
+        f"to {show_value(metric, end[metric])} ({short_date(end[time])})."
+    )
+
+
+def answer_sentence(df: pd.DataFrame, question: str = "") -> str:
     """Say what the rows show, in one plain sentence."""
     if len(df) == 1:
         return one_row_sentence(df)
-    metric, company, time = main_metric(df), company_column(df), time_column(df)
+    metric, company, time = main_metric(df, question), company_column(df), time_column(df)
     fallback = f"The answer has {len(df)} rows. They are in the table below."
     if metric is None:
         return fallback
@@ -172,17 +214,17 @@ def answer_sentence(df: pd.DataFrame) -> str:
             f"{show_value(metric, top[metric])}. {company_name(low[company])} has the {ends[1]}, "
             f"{show_value(metric, low[metric])}."
         )
-    if time and df[time].notna().all() and df[time].nunique() == len(df):
-        if company and df[company].nunique() > 1:
-            return fallback
-        ordered = df.sort_values(time)
-        start, end = ordered.iloc[0], ordered.iloc[-1]
-        who = f"{company_name(start[company])}'s {lower_label(metric)}" if company else label(metric)
-        return (
-            f"{who} went from {show_value(metric, start[metric])} ({short_date(start[time])}) "
-            f"to {show_value(metric, end[metric])} ({short_date(end[time])})."
-        )
-    return fallback
+    if time is None or df[time].isna().any():
+        return fallback
+    if company is None:
+        return from_to(df, metric, time, label(metric)) if df[time].is_unique else fallback
+    # Up to three companies over time: one short sentence each. More than that is easier to see in the chart.
+    groups = [rows for _, rows in df.groupby(company, sort=False)]
+    if len(groups) > 3 or any(len(rows) < 2 or not rows[time].is_unique for rows in groups):
+        return fallback
+    return " ".join(
+        from_to(rows, metric, time, f"{company_name(rows[company].iloc[0])}'s {lower_label(metric)}") for rows in groups
+    )
 
 
 def readable_table(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str]]:

@@ -6,7 +6,7 @@ Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain
 
 **Live demo:** https://finance-data-agent.streamlit.app/
 
-> When an API key is set in the app's private settings, each visitor can ask 3 questions of their own, up to 50 a day for everyone together, because each one costs about half a cent. After that, the app replays saved answers. The key is never in this repository.
+> When an API key is set in the app's private settings, each visit allows 3 questions of your own (reloading the page starts a new visit), up to 50 a day for everyone together, because each one costs about half a cent. After that, the app replays saved answers. The key is never in this repository.
 
 ## The problem
 

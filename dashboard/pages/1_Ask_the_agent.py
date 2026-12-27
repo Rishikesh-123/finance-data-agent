@@ -79,9 +79,9 @@ def result_table(entry: dict) -> pd.DataFrame:
     return pd.DataFrame(entry.get("rows", []), columns=names)
 
 
-def answer_chart(df: pd.DataFrame):
+def answer_chart(df: pd.DataFrame, question: str):
     """Draw the figure the answer sentence talks about, or return None when a chart makes no sense."""
-    kind, metric = choose_chart(df), main_metric(df)
+    kind, metric = choose_chart(df), main_metric(df, question)
     company, time = company_column(df), time_column(df)
     if kind == "table" or metric is None:
         return None
@@ -144,8 +144,8 @@ def show_result(entry: dict, key: str) -> None:
     if df.empty:
         st.info("The query ran, but the database has no matching rows.")
         return
-    headline(answer_sentence(df))
-    chart = answer_chart(df)
+    headline(answer_sentence(df, entry["question"]))
+    chart = answer_chart(df, entry["question"])
     if chart is not None:
         show_chart(chart, key=f"chart_{key}")
     if len(df) > 1:
@@ -210,6 +210,7 @@ def live_section(api_key: str) -> None:
             with box, st.spinner("Looking it up..."):
                 entry = answer_live(question[:MAX_QUESTION_LENGTH], api_key)
             if entry["status"] == "unavailable":
+                limit.give_back()
                 message = "The AI can't be reached right now. This didn't use up a question. Please try again later."
             else:
                 answers.append(entry)
