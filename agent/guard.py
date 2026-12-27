@@ -4,11 +4,21 @@ Rule: run only a single SELECT, on a read-only connection, with a row limit.
 sqlglot parses the SQL, so the check doesn't rely on matching text. Tests: tests/test_guard.py.
 """
 import sqlite3
+import time
 from pathlib import Path
 
 
 import sqlglot
 from sqlglot import exp
+
+
+ALLOWED_TABLES = {
+    "companies", "metrics", "financials",
+    "v_company_names", "v_revenue_by_quarter", "v_quarterly", "v_margins", "v_growth", "v_latest_rank",
+}
+MAX_SECONDS = 2  # a normal query takes a few milliseconds
+MAX_CELL_BYTES = 10_000
+MAX_COLUMNS = 30
 
 
 class UnsafeSQLError(ValueError):
@@ -47,6 +57,31 @@ def validate_sql(sql: str, row_limit: int = 200) -> str:
         except ValueError:
             pass
     return root.limit(row_limit).sql(dialect="sqlite")
+
+
+def tables_in(sql: str) -> set[str]:
+    """Names of the real tables and views a query reads, without its own WITH names."""
+    root = sqlglot.parse_one(sql, read="sqlite")
+    own_names = {cte.alias.lower() for cte in root.find_all(exp.CTE)}
+    return {table.name.lower() for table in root.find_all(exp.Table)} - own_names
+
+
+def check_tables(sql: str) -> None:
+    """Allow only this project's tables and views, not SQLite's internal ones."""
+    if tables_in(sql) - ALLOWED_TABLES:
+        raise UnsafeSQLError("the query reads something outside the finance tables")
+
+
+def limited_connection(db_path: Path) -> sqlite3.Connection:
+    """A read-only connection that also stops slow queries and oversized results."""
+    conn = readonly_connection(db_path)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_CELL_BYTES)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, MAX_COLUMNS)
+    deadline = time.monotonic() + MAX_SECONDS
+    # SQLite calls this every 10,000 steps. Returning True stops the query.
+    conn.set_progress_handler(lambda: time.monotonic() > deadline, 10_000)
+    return conn
+
 
 def readonly_connection(db_path: Path) -> sqlite3.Connection:
     """Open SQLite read-only (hint: a file: URI with mode=ro)."""

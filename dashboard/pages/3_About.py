@@ -110,7 +110,7 @@ with lim_col:
             - **Uneven history length:** Each company's earliest SEC XBRL filing starts in a different year.
             - **Year-over-year growth:** `sql/views.sql` finds the quarter one year earlier by its date. If the SEC data lacks that quarter, growth is left empty.
             - **XBRL tag differences & rounding:** SEC tags vary over time, and derived Q4 can differ slightly from press releases due to rounding or restatements.
-            - **Public demo mode:** Live AI calls are disabled on **Ask the agent** so no API key is exposed.
+            - **Limited live questions:** On **Ask the agent**, each visitor gets a few live questions, because every one costs money. The rest are saved answers. The API key is never in the code.
             """
         )
 
