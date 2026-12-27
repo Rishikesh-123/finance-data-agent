@@ -5,6 +5,8 @@ __pycache__/
 data/raw/*.json
 data/clean/*.csv
 *.db
+# The hosted demo needs the (small, public-data) database:
+!finance.db
 .pytest_cache/
 outputs/
 .agents/
