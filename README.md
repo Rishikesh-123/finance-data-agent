@@ -1,5 +1,7 @@
 # Big Tech Finance Data Agent
 
+[![Tests](https://github.com/Rishikesh-123/finance-data-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Rishikesh-123/finance-data-agent/actions/workflows/tests.yml)
+
 Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain English and get back the SQL, a table and a chart. The data comes straight from SEC filings, is cleaned with a Python ETL, and is stored in SQLite. An LLM writes the query, and a safety guard makes sure it can only ever read.
 
 **Live demo:** https://finance-data-agent.streamlit.app/
@@ -103,6 +105,18 @@ The growth view `v_growth` was corrected after this run, so the score belongs to
 
 Every question, query and result is in `tests/accuracy/`.
 
+## Automatic checks
+
+GitHub runs every test on each pull request and each change to `main` (`.github/workflows/tests.yml`). The tests:
+
+- try unsafe SQL against the guard
+- compare every stored value with the SEC's figures
+- rebuild the database from those figures and expect the same tables and views
+- run the agent's saved SQL again, from the accuracy test and the demo, and expect the same results
+- open all four dashboard pages
+
+They never call the AI model, so they are free and need no API key.
+
 ## Run it locally
 
 ```bash
@@ -127,7 +141,7 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 | `agent/` | Prompt and question-to-SQL, safety guard, chart selection |
 | `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
 | `data/` | `sec_facts.csv`, the SEC figures that `finance.db` was built from |
-| `tests/` | Guard, growth and SEC-match tests, and 30 accuracy questions with their answer key and the script that runs them |
+| `tests/` | Guard, growth, SEC-match, rebuild and replay tests, and 30 accuracy questions with their answer key and the script that runs them |
 | `docs/` | Business question, cleaning log, sample questions |
 
 ## Limitations
