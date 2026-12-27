@@ -1,8 +1,7 @@
 """Safety guard: the only gate between LLM-written SQL and your database.
 
-TODO (you): implement both functions so tests/test_guard.py passes.
-Rule from the plan: run only a single SELECT, on a read-only connection, with a row limit.
-Tip: sqlglot (in requirements) can parse SQL so you aren't relying on regex alone.
+Rule: run only a single SELECT, on a read-only connection, with a row limit.
+sqlglot parses the SQL, so the check doesn't rely on matching text. Tests: tests/test_guard.py.
 """
 import sqlite3
 from pathlib import Path

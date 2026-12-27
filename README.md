@@ -2,7 +2,7 @@
 
 Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain English and get back the SQL, a table and a chart. The data comes straight from SEC filings, is cleaned with a Python ETL, and is stored in SQLite. An LLM writes the query, and a safety guard makes sure it can only ever read.
 
-**Live demo:** _add the Streamlit link here after deployment_
+**Live demo:** https://finance-data-agent.streamlit.app/
 
 > The public demo replays saved answers from the agent. It does not call the AI live and contains no API key.
 
@@ -13,7 +13,7 @@ Quarterly numbers for large public companies are free, but they sit in thousands
 ## What it does
 
 - **Ingests** quarterly revenue, cost of revenue, operating income and net income for six companies from the SEC company facts API.
-- **Cleans** the data with pandas: removes duplicates and restatements, keeps official 10-K and 10-Q figures, and derives each missing fourth quarter as fiscal year minus Q1 to Q3.
+- **Cleans** the data with pandas: keeps three-month periods, uses the most recently filed value when a quarter was reported more than once, and derives a missing fourth quarter as the 10-K fiscal year minus Q1 to Q3 (`clean()` in `scripts/etl.py`).
 - **Stores** it in SQLite with a small schema and SQL views for quarterly pivots, margins, year-over-year growth and a latest-quarter ranking.
 - **Checks quality** with SQL queries that flag gaps between quarters and impossible margins.
 - **Answers questions**: an LLM turns a question into one SQL query using the real schema, the guard validates it, and the result is shown as a table and an automatically chosen chart.
@@ -39,7 +39,8 @@ data/raw (JSON, not committed)
         |  scripts/etl.py  (extract, clean, load)
         v
 finance.db  --  tables: companies, metrics, financials
-            --  views:  v_quarterly, v_margins, v_growth, v_latest_rank
+            --  views:  v_company_names, v_revenue_by_quarter, v_quarterly,
+            --          v_margins, v_growth, v_latest_rank
             --  checks: sql/quality_checks.sql
         |
         |   question in plain English
@@ -70,13 +71,13 @@ The model is never trusted. Every query passes through several independent layer
 | `metrics` | The four metrics (revenue, cost of revenue, operating income, net income) |
 | `financials` | One row per company, metric and quarter |
 
-Views build on these: `v_quarterly` pivots metrics into columns, `v_margins` adds gross and operating margin, `v_growth` adds year-over-year growth, and `v_latest_rank` ranks the companies on the latest quarter.
+Views (`sql/views.sql`) build on these: `v_company_names` and `v_revenue_by_quarter` are simple lookups, `v_quarterly` pivots metrics into columns, `v_margins` adds gross and operating margin, `v_growth` adds year-over-year growth, and `v_latest_rank` ranks the companies on the latest quarter.
 
 ## Data quality
 
 Cleaning is where most of the real work went (see `docs/cleaning_log.md`). One example: a quality check showed Microsoft missing its fiscal Q4 2022. The cause was the order of steps in the ETL (duplicates were removed before the 10-K filter, so the official copy was discarded). Fixing the order recovered 36 rows across all companies. The remaining gaps are real shortages in the SEC data (for example, early years of some companies).
 
-Selected figures were spot-checked against SEC filings.
+The data is as of the newest SEC filing loaded, shown at the top of the Overview page. Selected figures were spot-checked against SEC filings.
 
 ## Run it locally
 
@@ -107,6 +108,7 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 ## Limitations
 
 - **Six companies only**, and four metrics. No stock prices, so investment-return questions are out of scope by design.
+- **Restated figures** replace the originals: each quarter keeps its most recently filed value, so a number can differ from the one first reported.
 - **Derived Q4 values** (fiscal year minus Q1 to Q3) can differ slightly from press-release figures.
 - **Year-over-year growth** compares to four rows earlier, so it is unreliable for about a year after any missing quarter.
 - **Combined figures** across companies mix slightly different quarter-end dates, since fiscal calendars differ.

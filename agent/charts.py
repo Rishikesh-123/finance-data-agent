@@ -1,7 +1,4 @@
-"""Pick and draw a chart for a query result: line for time, bar for categories.
-
-TODO (you): implement choose_chart and draw.
-"""
+"""Pick and draw a chart for a query result: line for time, bar for categories."""
 import pandas as pd
 import matplotlib
 

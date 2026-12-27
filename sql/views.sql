@@ -1,8 +1,8 @@
--- TODO (you): write these views yourself.
--- 1. v_revenue_by_quarter : ticker, fiscal_year, fiscal_quarter, revenue
--- 2. v_margins            : gross margin and operating margin per company and quarter
--- 3. v_yoy_growth         : revenue growth versus the same quarter last year (hint: LAG)
--- 4. v_rankings           : top and bottom companies by latest-quarter growth
+-- Views the dashboard and the agent read from.
+
+-- Ticker to the company's SEC name. agent/ask.py keeps this one out of the model's prompt.
+DROP VIEW IF EXISTS v_company_names;
+CREATE VIEW v_company_names AS SELECT ticker, name FROM companies;
 
 DROP VIEW IF EXISTS v_revenue_by_quarter;
 CREATE VIEW v_revenue_by_quarter AS
