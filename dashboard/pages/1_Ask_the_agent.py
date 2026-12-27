@@ -5,7 +5,6 @@ never calls the AI API live or needs an API key.
 """
 
 import json
-import os
 from pathlib import Path
 
 import pandas as pd
@@ -20,10 +19,6 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from dashboard.style import footer, hero, panel_header, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
-
-# Demo mode is the default for the public app.
-# Do not add or call live AI code here when ENABLE_LIVE_AI is False.
-ENABLE_LIVE_AI = os.environ.get("ENABLE_LIVE_AI") == "1"
 
 DEMO_DIR = Path(__file__).resolve().parent.parent / "demo"
 ANSWERS_FILE = DEMO_DIR / "answers.json"
@@ -69,7 +64,7 @@ sidebar_note()
 hero(
     "Ask the agent",
     "Ask a plain-English question -> one read-only SQL SELECT -> safety check -> table and chart.",
-    tag="Demo Mode" if not ENABLE_LIVE_AI else "Live Mode",
+    tag="Demo Mode",
 )
 
 demo_answers = load_demo_answers()
