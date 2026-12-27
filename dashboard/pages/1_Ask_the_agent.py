@@ -11,6 +11,12 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import sys
+from pathlib import Path as _Path
+
+# Make the project root importable when Streamlit runs this file directly (e.g. on Streamlit Cloud).
+sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+
 from dashboard.style import footer, hero, panel_header, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
