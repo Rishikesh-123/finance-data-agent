@@ -51,6 +51,9 @@ Before the first run, question 28 was expected to fail: `v_growth` compares with
 
 | Run | Right answers | Right every time | Wrong |
 |---|---|---|---|
-| [December 27, 2026](results/run-20261227-154401.json) | 89 of 90 | 29 of 30 | 25, once. It refused, but in words the marking doesn't accept |
+| [December 27, 2026, second run](results/run-20261227-182825.json) | 88 of 90 | 28 of 30 | 14, once: the app's own check blocked a right query by mistake (fixed after this run). 23, once: the reply was cut off |
+| [December 27, 2026, first run](results/run-20261227-154401.json) | 89 of 90 | 29 of 30 | 25, once. It refused, but in words the marking doesn't accept |
 
-Question 28 passed all 3 times. The agent didn't use `v_growth`. It found the quarter one year earlier by its date and worked out the growth itself. The view was corrected after this run.
+Why each miss happened is also in `results/notes.json`, which the app's About page shows.
+
+Question 28 passed all 3 times in the first run. The agent didn't use `v_growth`. It found the quarter one year earlier by its date and worked out the growth itself. The view was corrected between the two runs.

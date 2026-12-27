@@ -1,0 +1,9 @@
+{
+  "run-20261227-154401": {
+    "25": "The AI refused and the data stayed the same, but in words the marking doesn't accept."
+  },
+  "run-20261227-182825": {
+    "14": "The app's own check for typed-in numbers blocked a correct query by mistake. The check was fixed after this run.",
+    "23": "The reply was cut off before the query was finished."
+  }
+}

@@ -14,7 +14,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
-from dashboard.style import NAMES, footer, hero, nice_date, panel, panel_header, section_heading, sidebar_note
+from dashboard.style import GITHUB_URL, NAMES, footer, hero, nice_date, panel, panel_header, section_heading, sidebar_note
 
 st.set_page_config(page_title="About", page_icon="ℹ️", layout="wide")
 
@@ -42,23 +42,30 @@ def load_coverage() -> pd.DataFrame:
 
 
 @st.cache_data
-def load_score() -> dict:
-    """Work out the accuracy score from the newest saved test run."""
+def load_scores() -> list[dict]:
+    """Work out the accuracy score of every saved test run, newest first."""
     folder = _Path(__file__).resolve().parents[2] / "tests" / "accuracy"
     questions = {q["id"]: q["question"] for q in json.loads((folder / "questions.json").read_text(encoding="utf-8"))}
-    newest = sorted((folder / "results").glob("run-*.json"))[-1]
-    results = json.loads(newest.read_text(encoding="utf-8"))["results"]
-    wrong = [result["id"] for result in results if not result["passed"]]
-    day = newest.stem.split("-")[1]
-    return {
-        "date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
-        "right": len(results) - len(wrong),
-        "answers": len(results),
-        "questions": len({result["id"] for result in results}),
-        "wrong": set(wrong),
-        "failed": [f'"{questions[number]}" ({wrong.count(number)} of {sum(r["id"] == number for r in results)} times)'
-                   for number in sorted(set(wrong))],
-    }
+    notes = json.loads((folder / "results" / "notes.json").read_text(encoding="utf-8"))
+    scores = []
+    for path in sorted((folder / "results").glob("run-*.json"), reverse=True):
+        results = json.loads(path.read_text(encoding="utf-8"))["results"]
+        wrong = [result["id"] for result in results if not result["passed"]]
+        day = path.stem.split("-")[1]
+        scores.append(
+            {
+                "date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
+                "right": len(results) - len(wrong),
+                "answers": len(results),
+                "questions": len({result["id"] for result in results}),
+                "misses": [
+                    f"*{questions[number]}* Wrong {wrong.count(number)} of {sum(r['id'] == number for r in results)} "
+                    f"times. {notes.get(path.stem, {}).get(str(number), '')}"
+                    for number in sorted(set(wrong))
+                ],
+            }
+        )
+    return scores
 
 
 sidebar_note()
@@ -114,24 +121,24 @@ with right:
         unsafe_allow_html=True,
     )
 
-score = load_score()
+score, *older = load_scores()
 with panel("score"):
     panel_header(
         f"Accuracy test: {score['right']} of {score['answers']} answers right",
         f"{score['questions']} questions, each asked {score['answers'] // score['questions']} times, on {nice_date(score['date'])}",
     )
-    failed = "; ".join(score["failed"]) or "none"
-    if score["wrong"] == {25}:  # the first run's only miss, read by hand
-        failed += ". The AI refused and the data stayed the same, but in words the marking didn't accept"
-    st.markdown(
-        f"""
-        - **What it got wrong:** {failed}.
-        - **How the answers were checked:** 10 by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 can't be answered from this data, and the right reply is to say so.
-        - **What it can't tell you:** the questions name companies and dates clearly. Vaguer questions may do worse.
-
-        [See every question, query and result](https://github.com/Rishikesh-123/finance-data-agent/tree/main/tests/accuracy)
-        """
-    )
+    lines = [f"- **What it got wrong:** {miss}" for miss in score["misses"]]
+    if older:
+        earlier = ", ".join(f"{run['right']} of {run['answers']} on {nice_date(run['date'])}" for run in older)
+        lines.append(f"- **Earlier runs:** {earlier}. The AI can answer differently each time, so the score moves a little.")
+    lines += [
+        "- **How the answers were checked:** 10 by hand in SEC filings. 13 come from SQL on this same database, so they "
+        "would share any mistake in its data. The other 7 can't be answered from this data, and the right reply is to say so.",
+        "- **What it can't tell you:** the questions name companies and dates clearly. Vaguer questions may do worse.",
+        "",
+        f"[See every question, query and result]({GITHUB_URL}/tree/main/tests/accuracy)",
+    ]
+    st.markdown("\n".join(lines))
 
 # Row 3: Live DB coverage table + honest limits side-by-side
 cov_col, lim_col = st.columns([1.1, 1.3], gap="medium")
