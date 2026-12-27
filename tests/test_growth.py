@@ -65,8 +65,9 @@ def test_database_has_the_views_from_views_sql(conn):
 def test_clean_joins_two_end_dates_of_one_quarter():
     def fact(end, filed):
         return {"ticker": "NVDA", "metric": "revenue", "tag": "Revenues", "start": "2010-05-03", "end": end,
-                "val": 811208000, "form": "10-Q", "fp": "Q2", "filed": filed}
+                "val": 811208000, "accn": f"filed-{filed}", "form": "10-Q", "fp": "Q2", "filed": filed}
 
     facts = [fact("2010-08-01", "2010-08-30"), fact("2010-08-01", "2011-08-25"), fact("2010-07-31", "2012-03-13")]
     result = clean(pd.DataFrame(facts))
     assert [f"{end:%Y-%m-%d}" for end in result["end"]] == ["2010-08-01"]
+    assert result["filings"].iloc[0][0]["accession"] == "filed-2010-08-30"  # the first filing with this value

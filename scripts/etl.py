@@ -6,7 +6,9 @@ Every cleaning decision is explained in docs/cleaning_log.md.
 Shape of the raw JSON, for one tag:
     data["facts"]["us-gaap"][TAG]["units"]["USD"] -> list of dicts like
     {"start": "2024-07-01", "end": "2024-09-30", "val": 94930000000,
-     "fy": 2025, "fp": "Q4", "form": "10-K", "filed": "2024-11-01", "frame": "CY2024Q3"}
+     "accn": "0000320193-24-000123", "fy": 2025, "fp": "Q4", "form": "10-K", "filed": "2024-11-01",
+     "frame": "CY2024Q3"}
+The "accn" is the SEC's own number for the filing that the figure is in.
 """
 import json
 import sqlite3
@@ -21,7 +23,7 @@ from config import CLEAN_DIR, COMPANIES, DB_PATH, METRIC_TAGS, RAW_DIR, ROOT, SE
 
 def extract(ticker: str) -> pd.DataFrame:
     """Read one company's raw JSON into a long DataFrame:
-    columns ticker, metric, tag, start, end, val, fy, fp, form, filed, frame.
+    columns ticker, metric, tag, start, end, val, accn, fy, fp, form, filed, frame.
     """
     data = json.loads((RAW_DIR / f"{ticker}.json").read_text())
     facts = data["facts"].get("us-gaap", {})
@@ -55,6 +57,7 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     )
     df["days"] = (df["end"] - df["start"]).dt.days
     df=df.sort_values("filed")
+    all_facts = df
     # Yearly rows: keep only the official 10-K copies FIRST, then remove duplicates.
     # (Doing it the other way round kept a later non-10-K copy of the year and then
     # dropped it, which lost Microsoft's fiscal 2022 year and its derived Q4.)
@@ -71,18 +74,57 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
             row["val"] = y["val"] - q["val"].sum()
             row["days"] = (y["end"] - row["start"]).days
             row["fp"] = "Q4"
+            row["year_start"] = y["start"]
             new_rows.append(row)
     result = pd.concat([quarters, pd.DataFrame(new_rows)], ignore_index=True)
     result = result.sort_values("filed")
     result = result.drop_duplicates(subset=["ticker", "metric", "end"], keep="last")
+    return add_filings(result, all_facts)
+
+
+def add_filings(result: pd.DataFrame, facts: pd.DataFrame) -> pd.DataFrame:
+    """Add a "filings" column: which SEC filing each value can be read in.
+
+    A reported quarter has one part. A worked-out Q4 has four: the full year, minus three quarters.
+    Several filings can repeat a value, so take the first one that gave the value we stored.
+    """
+    first_filing = {}
+    for fact in facts.itertuples():  # oldest filing first
+        key = (fact.ticker, fact.metric, fact.start, fact.end, fact.val)
+        first_filing.setdefault(key, fact)
+        if fact.form == "10-K":
+            first_filing.setdefault((*key, "10-K"), fact)
+
+    def part(sign, fact):
+        return {"sign": sign, "part_start": f"{fact.start:%Y-%m-%d}", "part_end": f"{fact.end:%Y-%m-%d}",
+                "value_usd": int(fact.val), "accession": fact.accn, "form": fact.form, "filed": f"{fact.filed:%Y-%m-%d}"}
+
+    def reported(row):
+        return first_filing[(row.ticker, row.metric, row.start, row.end, row.val)]
+
+    result = result.copy()
+    if "year_start" not in result:
+        result["year_start"] = pd.NaT
+    rows = list(result.itertuples())
+    filings = []
+    for row in rows:
+        if pd.isna(row.year_start):
+            filings.append([part(1, reported(row))])
+            continue
+        others = [r for r in rows if r.ticker == row.ticker and r.metric == row.metric
+                  and r.start >= row.year_start and r.end < row.end]
+        year_value = row.val + sum(r.val for r in others)
+        year = first_filing[(row.ticker, row.metric, row.year_start, row.end, year_value, "10-K")]
+        filings.append([part(1, year)] + [part(-1, reported(r)) for r in others])
+    result["filings"] = filings
     return result
-    
 
 
 
 def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
     """Rebuild the tables from sql/schema.sql, insert the cleaned rows, then create the views."""
     conn.executescript(
+    "DROP TABLE IF EXISTS filings;"
     "DROP TABLE IF EXISTS financials;"
     "DROP TABLE IF EXISTS metrics;"
     "DROP TABLE IF EXISTS companies;"
@@ -96,6 +138,7 @@ def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
     company_ids=dict(conn.execute("SELECT ticker, company_id FROM companies"))
     metric_ids=dict(conn.execute("SELECT metric_name, metric_id FROM metrics"))
     rows=[]
+    filing_rows = []
     for r in df.itertuples():
         rows.append((
             company_ids[r.ticker],
@@ -106,7 +149,10 @@ def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
             r.tag,
             r.filed.strftime("%Y-%m-%d"),
     ))
+        for part in r.filings:
+            filing_rows.append((company_ids[r.ticker], metric_ids[r.metric], f"{r.end:%Y-%m-%d}", *part.values()))
     conn.executemany("INSERT INTO financials VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+    conn.executemany("INSERT INTO filings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", filing_rows)
     # The views live inside finance.db too, so a rebuilt database needs them created again.
     conn.executescript((ROOT / "sql" / "views.sql").read_text())
 
@@ -114,10 +160,10 @@ def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
 def main() -> None:
     raw = pd.concat([extract(t) for t in COMPANIES], ignore_index=True)
     print(f"extracted {len(raw):,} raw facts")
-    raw[["ticker", "metric", "tag", "start", "end", "val", "form", "fp", "filed"]].to_csv(SEC_FACTS_PATH, index=False)
+    raw[["ticker", "metric", "tag", "start", "end", "val", "accn", "form", "fp", "filed"]].to_csv(SEC_FACTS_PATH, index=False)
     tidy = clean(raw)
     CLEAN_DIR.mkdir(parents=True, exist_ok=True)
-    tidy.to_csv(CLEAN_DIR / "financials_quarterly.csv", index=False)
+    tidy.drop(columns=["filings", "year_start"]).to_csv(CLEAN_DIR / "financials_quarterly.csv", index=False)
     with sqlite3.connect(DB_PATH) as conn:
         load(tidy, conn)
     print(f"loaded {len(tidy):,} rows into {DB_PATH.name}")

@@ -17,7 +17,7 @@ from agent.charts import choose_chart, draw
 
 from dotenv import load_dotenv
 
-from agent.guard import UnsafeSQLError, check_tables, limited_connection, readonly_connection, validate_sql
+from agent.guard import UnsafeSQLError, check_tables, check_typed_in, limited_connection, readonly_connection, validate_sql
 from config import AGENT_ROW_LIMIT, DB_PATH, ROOT
 
 load_dotenv(ROOT / ".env")
@@ -46,7 +46,7 @@ def schema_text() -> str:
     conn = readonly_connection(DB_PATH)
     rows = conn.execute(
         "SELECT sql FROM sqlite_master "
-        "WHERE type IN ('table', 'view') AND sql IS NOT NULL AND name != 'v_company_names' "
+        "WHERE type IN ('table', 'view') AND sql IS NOT NULL AND name NOT IN ('v_company_names', 'filings') "
         "ORDER BY type DESC, name"
     ).fetchall()
     conn.close()
@@ -77,6 +77,7 @@ def run_query(sql: str):
     """Step 4: check the AI's SQL, then run it read-only."""
     safe_sql = validate_sql(sql, row_limit=AGENT_ROW_LIMIT)
     check_tables(safe_sql)
+    check_typed_in(safe_sql)
     conn = limited_connection(DB_PATH)
     try:
         cursor = conn.execute(safe_sql)

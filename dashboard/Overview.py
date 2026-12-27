@@ -13,6 +13,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
+from dashboard.filings import filing_url, filings_for
 from dashboard.style import (
     COLORS,
     NAMES,
@@ -76,6 +77,13 @@ def build_dates_note(df: pd.DataFrame, newest_filing: str) -> str:
     return note + ("." if not odd.any() else ", so the periods don't match exactly.")
 
 
+def latest_filings(ticker: str, period_end: str) -> list[tuple[str, str]]:
+    """The filings behind one card, newest first."""
+    parts = filings_for({(ticker, period_end)}, {"revenue", "cost_of_revenue", "operating_income"})
+    parts = parts.drop_duplicates("accession").sort_values("filed", ascending=False)
+    return [(row.form, filing_url(ticker, row.accession)) for row in parts.itertuples()]
+
+
 df = load_ranking()
 sidebar_note()
 
@@ -100,6 +108,7 @@ kpi_strip(
                 ("Gross margin", f"{row['gross_margin_pct']:.1f}%"),
                 ("Operating margin", f"{row['operating_margin_pct']:.1f}%"),
             ],
+            "filings": latest_filings(row["ticker"], row["period_end"]),
         }
         for _, row in df.sort_values("revenue", ascending=False).iterrows()
     ]
@@ -174,7 +183,7 @@ with chart_right:
             legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
             # Start below zero, so the label left of a small margin fits on a phone.
             xaxis=dict(
-                range=[min(0.0, by_margin["operating_margin_pct"].min()) - 14, 100],
+                range=[min(0.0, by_margin["operating_margin_pct"].min()) - 14, 108],
                 title="% of revenue",
                 tickvals=[0, 25, 50, 75, 100],
             ),

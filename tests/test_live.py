@@ -56,7 +56,7 @@ def test_endless_and_huge_queries_are_stopped():
     with pytest.raises(sqlite3.OperationalError, match="interrupted"):
         run_query("WITH RECURSIVE x(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM x) SELECT COUNT(*) FROM x")
     with pytest.raises(sqlite3.DataError, match="too big"):
-        run_query("SELECT hex(zeroblob(250000000)) FROM companies")
+        run_query("SELECT hex(zeroblob(250000000 + company_id)) FROM companies")
     with pytest.raises(UnsafeSQLError):
         run_query("SELECT * FROM pragma_table_info('companies')")
 
