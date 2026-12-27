@@ -108,7 +108,7 @@ with lim_col:
             """
             - **Different fiscal calendars:** Quarter-end dates don't always match (e.g., Nvidia ends in October vs. September for others).
             - **Uneven history length:** Each company's earliest SEC XBRL filing starts in a different year.
-            - **`LAG(revenue, 4)` assumption:** `sql/views.sql` compares each row to the 4th *previous* row; an early missing quarter can shift YoY growth by one period.
+            - **Year-over-year growth:** `sql/views.sql` finds the quarter one year earlier by its date. If the SEC data lacks that quarter, growth is left empty.
             - **XBRL tag differences & rounding:** SEC tags vary over time, and derived Q4 can differ slightly from press releases due to rounding or restatements.
             - **Public demo mode:** Live AI calls are disabled on **Ask the agent** so no API key is exposed.
             """

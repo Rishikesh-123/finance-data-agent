@@ -47,6 +47,13 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     df["end"] = pd.to_datetime(df["end"])
     df["filed"] = pd.to_datetime(df["filed"])
     df["days"] = (df["end"] - df["start"]).dt.days
+    # One quarter can be filed with two end dates a day apart (Nvidia: 2010-07-31 and
+    # 2010-08-01), which would count it twice. Use the end date that most facts give.
+    is_quarter = df["days"].between(80, 100)
+    df.loc[is_quarter, "end"] = (
+        df[is_quarter].groupby(["ticker", "start"])["end"].transform(lambda ends: ends.mode().iloc[0])
+    )
+    df["days"] = (df["end"] - df["start"]).dt.days
     df=df.sort_values("filed")
     # Yearly rows: keep only the official 10-K copies FIRST, then remove duplicates.
     # (Doing it the other way round kept a later non-10-K copy of the year and then

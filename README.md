@@ -99,6 +99,8 @@ The agent took a 30-question test, with every question asked 3 times (`claude-so
 
 **What the score rests on:** the questions, answers and marking rules were committed before the first run. Rishi checked 10 of the answers by hand in SEC filings. 13 come from SQL on this same database, so they would share any mistake in its data. The other 7 have no answer in the database. The questions name companies and dates clearly, so vaguer questions may do worse.
 
+The growth view `v_growth` was corrected after this run, so the score belongs to the version before that. None of the 30 answers changed.
+
 Every question, query and result is in `tests/accuracy/`.
 
 ## Run it locally
@@ -124,7 +126,7 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 | `sql/` | Schema, views and data-quality checks |
 | `agent/` | Prompt and question-to-SQL, safety guard, chart selection |
 | `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
-| `tests/` | Guard tests, and 30 accuracy questions with their answer key and the script that runs them |
+| `tests/` | Guard and growth tests, and 30 accuracy questions with their answer key and the script that runs them |
 | `docs/` | Business question, cleaning log, sample questions |
 
 ## Limitations
@@ -132,7 +134,7 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 - **Six companies only**, and four metrics. No stock prices, so investment-return questions are out of scope by design.
 - **Restated figures** replace the originals: each quarter keeps its most recently filed value, so a number can differ from the one first reported.
 - **Derived Q4 values** (fiscal year minus Q1 to Q3) can differ slightly from press-release figures.
-- **Year-over-year growth** compares to four rows earlier, so it is unreliable for about a year after any missing quarter.
+- **Year-over-year growth** compares each quarter with the one that ended about a year earlier. If the SEC data lacks that quarter, growth is left empty.
 - **Combined figures** across companies mix slightly different quarter-end dates, since fiscal calendars differ.
 - **The AI can be wrong.** It can choose a wrong column or period even when the SQL is valid, so results should be checked, and the public demo only shows saved answers.
 

@@ -33,14 +33,20 @@ SELECT ticker, period_end, revenue,
 FROM v_quarterly
 WHERE revenue IS NOT NULL;
 
+-- Growth against the quarter that ended about a year earlier, found by its date.
+-- Fiscal years are 52 or 53 weeks long, so "a year" is 350 to 380 days.
+-- If that quarter is missing, the growth stays empty.
 DROP VIEW IF EXISTS v_growth;
 CREATE VIEW v_growth AS
-SELECT ticker, period_end, revenue,
-  LAG(revenue, 4) OVER (PARTITION BY ticker ORDER BY period_end) AS revenue_year_ago,
-  ROUND(100.0 * (revenue - LAG(revenue, 4) OVER (PARTITION BY ticker ORDER BY period_end))
-    / LAG(revenue, 4) OVER (PARTITION BY ticker ORDER BY period_end), 1) AS yoy_growth_pct
-FROM v_quarterly
-WHERE revenue IS NOT NULL;
+SELECT q.ticker, q.period_end, q.revenue,
+  p.period_end AS year_ago_period_end,
+  p.revenue AS revenue_year_ago,
+  ROUND(100.0 * (q.revenue - p.revenue) / p.revenue, 1) AS yoy_growth_pct
+FROM v_quarterly q
+LEFT JOIN v_quarterly p
+  ON p.ticker = q.ticker
+  AND julianday(q.period_end) - julianday(p.period_end) BETWEEN 350 AND 380
+WHERE q.revenue IS NOT NULL;
 
 DROP VIEW IF EXISTS v_latest_rank;
 CREATE VIEW v_latest_rank AS

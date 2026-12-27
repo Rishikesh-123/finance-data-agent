@@ -161,8 +161,8 @@ with st.container(border=True):
     )
     st.plotly_chart(fig, width="stretch")
     st.caption(
-        "Note: YoY growth figures can be off for about a year after a missing quarter "
-        "in the SEC data. See the **About** page for details."
+        "Note: YoY growth is left out when the SEC data lacks the quarter one year earlier. "
+        "See the **About** page for details."
     )
 
 # Summary table card with CSV download button aligned in the header row
