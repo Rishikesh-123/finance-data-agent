@@ -15,9 +15,10 @@ from config import DB_PATH
 from dashboard.style import (
     COLORS,
     NAMES,
+    data_note,
     footer,
     hero,
-    kpi_card,
+    kpi_strip,
     panel_header,
     sidebar_note,
     takeaways_strip,
@@ -34,6 +35,15 @@ def load_ranking() -> pd.DataFrame:
     conn.close()
     df["company"] = df["ticker"].map(NAMES)
     return df
+
+
+@st.cache_data
+def load_newest_filing() -> str:
+    """Return the date of the newest SEC filing in the database: the data's as-of date."""
+    conn = readonly_connection(DB_PATH)
+    newest = conn.execute("SELECT MAX(filed) FROM financials").fetchone()[0]
+    conn.close()
+    return newest
 
 
 def build_takeaways(df: pd.DataFrame) -> list[dict]:
@@ -84,22 +94,25 @@ hero(
     "Quarterly revenue, growth, and profitability for Apple, Microsoft, Alphabet, Amazon, Meta, and Nvidia.",
     tag="SEC Filings · Latest Quarter",
 )
+data_note(load_newest_filing(), df["period_end"].min(), df["period_end"].max())
 
 # Row 1: Computed key takeaways strip
 takeaways_strip(build_takeaways(df))
 
-# Row 2: All 6 company KPI cards in one tight horizontal strip
-kpi_df = df.sort_values("revenue", ascending=False)
-for col, (_, row) in zip(st.columns(len(kpi_df), gap="medium"), kpi_df.iterrows()):
-    with col:
-        kpi_card(
-            company=row["company"],
-            ticker=row["ticker"],
-            value=f"${row['revenue'] / 1e9:,.1f}B",
-            delta_text=f"{row['yoy_growth_pct']:+.1f}% YoY",
-            is_positive=row["yoy_growth_pct"] >= 0,
-            period_end=str(row["period_end"]),
-        )
+# Row 2: All 6 company KPI cards in one grid (6, 3 or 2 across, depending on the space)
+kpi_strip(
+    [
+        {
+            "company": row["company"],
+            "ticker": row["ticker"],
+            "value": f"${row['revenue'] / 1e9:,.1f}B",
+            "delta_text": f"{row['yoy_growth_pct']:+.1f}% YoY",
+            "is_positive": row["yoy_growth_pct"] >= 0,
+            "period_end": str(row["period_end"]),
+        }
+        for _, row in df.sort_values("revenue", ascending=False).iterrows()
+    ]
+)
 
 # Row 3: Two key charts side-by-side inside clean bordered cards (no hidden tab space!)
 chart_left, chart_right = st.columns(2, gap="medium")

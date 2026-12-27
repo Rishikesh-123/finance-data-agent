@@ -96,6 +96,13 @@ section[data-testid="stSidebar"] > div {
     white-space: nowrap;
 }
 
+/* "Data as of" line under the header bar */
+.data-note {
+    color: #475569;
+    font-size: 0.85rem;
+    margin-top: 1rem;
+}
+
 /* Key-takeaways strip: 4 clean, airy cards */
 .takeaways {
     display: grid;
@@ -145,7 +152,23 @@ section[data-testid="stSidebar"] > div {
     margin-top: 4px;
 }
 
-/* Company KPI cards (clean hierarchy, generous inner padding) */
+/* Company KPI cards: one grid whose column count follows the space it really has
+   (the sidebar takes some), so a value like $201.9B never has to split. */
+.kpi-strip {
+    container-type: inline-size;
+    margin-bottom: 1.5rem;
+}
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 14px;
+}
+@container (max-width: 1000px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .kpi-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
@@ -153,7 +176,6 @@ section[data-testid="stSidebar"] > div {
     border-radius: 12px;
     padding: 14px 16px;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    margin-bottom: 1.5rem;
 }
 .kpi-top {
     display: flex;
@@ -179,6 +201,7 @@ section[data-testid="stSidebar"] > div {
     font-weight: 700;
     color: #0f172a;
     line-height: 1.25;
+    white-space: nowrap;
 }
 .kpi-delta {
     display: inline-block;
@@ -317,6 +340,16 @@ def hero(title: str, subtitle: str, tag: str = "SEC Filings Analytics") -> None:
     )
 
 
+def data_note(as_of: str, first_end: str, last_end: str) -> None:
+    """Say how fresh the data is, right under the header bar."""
+    st.markdown(
+        f'<div class="data-note"><strong>Data as of {html.escape(as_of)}</strong>, the newest SEC filing loaded. '
+        f"Latest quarters ended between {html.escape(first_end)} and {html.escape(last_end)}, "
+        "because fiscal calendars differ.</div>",
+        unsafe_allow_html=True,
+    )
+
+
 def panel_header(title: str, subtitle: str = "") -> None:
     """Title/subtitle header inside a white dashboard card."""
     sub_html = f'<div class="panel-sub">{html.escape(subtitle)}</div>' if subtitle else ""
@@ -344,22 +377,28 @@ def takeaways_strip(items: list[dict]) -> None:
     st.markdown(f'<div class="takeaways">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
-def kpi_card(company: str, ticker: str, value: str, delta_text: str, is_positive: bool, period_end: str) -> None:
-    """Render one company KPI card with that company's colour accent."""
-    color = COLORS.get(ticker, "#2563eb")
-    delta_class = "kpi-delta" if is_positive else "kpi-delta neg"
+def kpi_strip(items: list[dict]) -> None:
+    """Render the company KPI cards in one grid, each with its company's colour accent.
+
+    Each item needs: company, ticker, value, delta_text, is_positive, period_end.
+    """
+    cards = []
+    for item in items:
+        color = COLORS.get(item["ticker"], "#2563eb")
+        delta_class = "kpi-delta" if item["is_positive"] else "kpi-delta neg"
+        cards.append(
+            f'<div class="kpi-card" style="--accent:{color}">'
+            f'<div class="kpi-top">'
+            f'<span class="kpi-company">{html.escape(item["company"])}</span>'
+            f'<span class="kpi-ticker">{html.escape(item["ticker"])}</span>'
+            f"</div>"
+            f'<div class="kpi-value">{html.escape(item["value"])}</div>'
+            f'<span class="{delta_class}">{html.escape(item["delta_text"])}</span>'
+            f'<div class="kpi-date">Ended {html.escape(item["period_end"])}</div>'
+            f"</div>"
+        )
     st.markdown(
-        f"""
-        <div class="kpi-card" style="--accent:{color}">
-            <div class="kpi-top">
-                <span class="kpi-company">{html.escape(company)}</span>
-                <span class="kpi-ticker">{html.escape(ticker)}</span>
-            </div>
-            <div class="kpi-value">{html.escape(value)}</div>
-            <span class="{delta_class}">{html.escape(delta_text)}</span>
-            <div class="kpi-date">Ended {html.escape(period_end)}</div>
-        </div>
-        """,
+        f'<div class="kpi-strip"><div class="kpi-grid">{"".join(cards)}</div></div>',
         unsafe_allow_html=True,
     )
 
