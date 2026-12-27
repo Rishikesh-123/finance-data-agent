@@ -53,9 +53,13 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     df["filed"] = pd.to_datetime(df["filed"])
     df["days"] = (df["end"] - df["start"]).dt.days
     df=df.sort_values("filed")
+    # Yearly rows: keep only the official 10-K copies FIRST, then remove duplicates.
+    # (Doing it the other way round kept a later non-10-K copy of the year and then
+    # dropped it, which lost Microsoft's fiscal 2022 year and its derived Q4.)
+    years = df[(df["days"] >= 350) & (df["days"] <= 380) & (df["form"] == "10-K")]
+    years = years.drop_duplicates(subset=["ticker", "metric", "start", "end"], keep="last")
     df=df.drop_duplicates(subset=["ticker", "metric", "start", "end"], keep="last")
     quarters = df[(df["days"] >= 80) & (df["days"] <= 100)]
-    years = df[(df["days"] >= 350) & (df["days"] <= 380) & (df["form"] == "10-K")]
     new_rows = []
     for _, y in years.iterrows():
         q = quarters[(quarters["ticker"] == y["ticker"]) & (quarters["metric"] == y["metric"]) & (quarters["start"] >= y["start"]) & (quarters["end"] <= y["end"])]
