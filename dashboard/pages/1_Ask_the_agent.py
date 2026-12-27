@@ -1,52 +1,61 @@
 """Ask the agent page.
 
-Public version runs in DEMO MODE so it never calls the live AI API or needs an API key.
-Saved replay answers can be added later inside `DEMO_ANSWERS` without changing the layout.
+Replays saved answers from dashboard/demo/answers.json so the public dashboard
+never calls the AI API live or needs an API key.
 """
 
+import json
 import os
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
-from agent.guard import UnsafeSQLError
 from dashboard.style import footer, hero, panel_header, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
 
 # Demo mode is the default for the public app.
-# Turn live AI on locally with: ENABLE_LIVE_AI=1 python -m streamlit run dashboard/Overview.py
+# Do not add or call live AI code here when ENABLE_LIVE_AI is False.
 ENABLE_LIVE_AI = os.environ.get("ENABLE_LIVE_AI") == "1"
 
-EXAMPLES = [
-    "Which company grew revenue fastest last quarter?",
-    "Compare operating margin of all six companies in the latest quarter",
-    "Show Microsoft revenue by quarter for 2025",
-    "Which company had the highest gross margin last quarter?",
-    "Delete all Apple data",
-]
+DEMO_DIR = Path(__file__).resolve().parent.parent / "demo"
+ANSWERS_FILE = DEMO_DIR / "answers.json"
 
-# Placeholder dictionary for saved answers in demo mode.
-# Format for each future entry:
-#   "question text": {"sql": "SELECT ...", "rows": [...], "chart_path": None}
-DEMO_ANSWERS: dict[str, dict] = {}
+DECLINED_PREFIXES = (
+    "If I invested in a company 3 years ago",
+    "Update Microsoft's revenue",
+)
+DECLINED_NOTE = (
+    "The AI declined to answer this from the data. Writing is also blocked by a "
+    "read-only safety guard as a second line of defence."
+)
 
 
-def get_demo_answer(question: str) -> tuple[str | None, pd.DataFrame | None, str | None]:
-    """Look up a saved demo answer for a question.
+@st.cache_data
+def load_demo_answers() -> list[dict] | None:
+    """Load saved demo answers from dashboard/demo/answers.json.
 
-    Returns (sql, dataframe, chart_path), or (None, None, None) if not saved yet.
+    Returns None if the file is missing so the page can show a friendly message.
     """
-    saved = DEMO_ANSWERS.get(question.strip())
-    if not saved:
-        return None, None, None
-    return saved["sql"], pd.DataFrame(saved["rows"]), saved.get("chart_path")
+    if not ANSWERS_FILE.exists():
+        return None
+    return json.loads(ANSWERS_FILE.read_text(encoding="utf-8"))
 
 
-def run_live_answer(question: str):
-    """Import and call the live AI agent only when ENABLE_LIVE_AI is True."""
-    from agent.ask import answer
+def find_saved_answer(question: str, answers: list[dict]) -> dict | None:
+    """Return the saved entry matching the visitor's question, or None."""
+    target = question.strip()
+    for item in answers:
+        if item.get("question", "").strip() == target:
+            return item
+    return None
 
-    return answer(question)
+
+def is_declined_question(question: str) -> bool:
+    """Check whether this is one of the questions the agent declined to answer."""
+    text = question.strip()
+    return any(text.startswith(prefix) for prefix in DECLINED_PREFIXES)
 
 
 sidebar_note()
@@ -54,60 +63,72 @@ sidebar_note()
 hero(
     "Ask the agent",
     "Ask a plain-English question -> one read-only SQL SELECT -> safety check -> table and chart.",
-    tag="Demo Mode" if not ENABLE_LIVE_AI else "Live Local Mode",
+    tag="Demo Mode" if not ENABLE_LIVE_AI else "Live Mode",
 )
+
+demo_answers = load_demo_answers()
+
+if demo_answers is None:
+    st.info("Saved demo answers aren't available right now. Please check back later.")
+    footer()
+    st.stop()
+
+if not demo_answers:
+    st.info("There are no saved demo questions yet.")
+    footer()
+    st.stop()
+
+saved_questions = [item["question"] for item in demo_answers]
 
 # Compact query box card
 with st.container(border=True):
-    if not ENABLE_LIVE_AI:
-        st.markdown(
-            '<span class="mode-badge">Demo Mode · Live AI Disabled on Public App</span>',
-            unsafe_allow_html=True,
-        )
-        st.caption(
-            "Live AI calls are turned off on the public version. "
-            "Pick an example question below, or explore **Overview** and **Compare** for live charts."
-        )
+    st.markdown(
+        '<span class="mode-badge">Demo mode: saved answers from the agent. Not live.</span>',
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Pick one of the saved questions below to inspect the SQL, table, and chart produced by the agent."
+    )
 
-    c_ex, c_q, c_btn = st.columns([1.2, 2, 0.5], vertical_alignment="bottom")
+    c_ex, c_q, c_btn = st.columns([1.4, 1.8, 0.5], vertical_alignment="bottom")
     with c_ex:
-        example = st.selectbox("Example prompt", EXAMPLES)
+        selected_question = st.selectbox("Saved questions", saved_questions)
     with c_q:
-        question = st.text_input("Your question", value=example)
+        question = st.text_input("Selected question", value=selected_question)
     with c_btn:
         clicked = st.button("Ask", type="primary", width="stretch")
 
 if clicked:
-    if not question.strip():
-        st.warning("Please enter a question first.")
-    elif ENABLE_LIVE_AI:
-        try:
-            with st.spinner("Thinking..."):
-                sql, df, chart_path = run_live_answer(question)
-        except UnsafeSQLError as err:
-            st.error(f"Blocked by the safety guard: {err}")
-        except Exception as err:
-            st.error(f"Could not answer that question: {err}")
-        else:
-            with st.container(border=True):
-                panel_header("Answer")
-                st.dataframe(df, hide_index=True, width="stretch")
-                if chart_path:
-                    st.image(str(chart_path))
-                with st.expander("Show the SQL the AI wrote"):
-                    st.code(sql, language="sql")
+    entry = find_saved_answer(question, demo_answers)
+
+    if entry is None:
+        st.info(
+            "This public demo replays saved answers. "
+            "Pick one of the questions above to see the agent at work."
+        )
     else:
-        sql, df, chart_path = get_demo_answer(question)
-        if sql is None:
-            st.info("This question isn't in the demo set. Pick one of the examples above.")
-        else:
-            with st.container(border=True):
-                panel_header("Saved Demo Answer")
+        with st.container(border=True):
+            panel_header("Question", entry["question"])
+
+            if entry.get("status") == "blocked":
+                st.error("Blocked by the safety guard.")
+            else:
+                st.markdown("**SQL**")
+                st.code(entry.get("sql", ""), language="sql")
+
+                st.markdown("**Result**")
+                df = pd.DataFrame(entry.get("rows", []), columns=entry.get("columns", []))
                 st.dataframe(df, hide_index=True, width="stretch")
-                if chart_path:
-                    st.image(str(chart_path))
-                with st.expander("Show the SQL behind this answer"):
-                    st.code(sql, language="sql")
+
+                chart_name = entry.get("chart")
+                if chart_name:
+                    chart_path = DEMO_DIR / chart_name
+                    if chart_path.exists():
+                        st.markdown("**Chart**")
+                        st.image(str(chart_path))
+
+            if is_declined_question(entry["question"]):
+                st.info(DECLINED_NOTE)
 
 # Compact 3-column safety guard explanation
 st.markdown('<div class="section-heading">How the Safety Guard Protects finance.db</div>', unsafe_allow_html=True)
