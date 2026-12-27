@@ -102,7 +102,7 @@ The key lives only in `.env`, which is git-ignored. The dashboard works without 
 | `sql/` | Schema, views and data-quality checks |
 | `agent/` | Prompt and question-to-SQL, safety guard, chart selection |
 | `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
-| `tests/` | Guard tests |
+| `tests/` | Guard tests, and 30 accuracy questions with their answer key |
 | `docs/` | Business question, cleaning log, sample questions |
 
 ## Limitations
