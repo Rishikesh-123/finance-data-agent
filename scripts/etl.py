@@ -1,8 +1,7 @@
 """Step 2: turn raw SEC JSON into clean quarterly tables and load them into SQLite.
 
 Run:  python scripts/etl.py
-This is YOUR part: the cleaning decisions are what interviewers will ask about.
-Log every problem you find in docs/cleaning_log.md.
+Every cleaning decision is explained in docs/cleaning_log.md.
 
 Shape of the raw JSON, for one tag:
     data["facts"]["us-gaap"][TAG]["units"]["USD"] -> list of dicts like
@@ -35,17 +34,13 @@ def extract(ticker: str) -> pd.DataFrame:
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """TODO (you): return one row per ticker, metric and fiscal quarter.
+    """Return one row per ticker, metric and fiscal quarter.
 
-    Things to handle and write up in docs/cleaning_log.md:
-    - Parse start, end and filed as dates.
-    - Keep only ~3-month periods (end - start between about 80 and 100 days).
-      10-K filings report full years, so Q4 often has to be derived as
-      annual minus Q1+Q2+Q3. Decide whether you do that, and note it.
-    - The same quarter appears in many filings (restated later). Remove
-      duplicates by keeping the most recently filed value.
-    - Several tags can mean "revenue". Pick one per company and period.
-    - Missing values: decide what to drop or leave as NULL, and why.
+    - Keep only ~3-month periods (80 to 100 days).
+    - The same quarter appears in many filings, sometimes under several tags or
+      restated later: keep the most recently filed value.
+    - A missing Q4 is derived as the 10-K full year minus Q1+Q2+Q3, only when
+      all three quarters exist. Otherwise the quarter is left out, not guessed.
     """
     df = df.copy()
     df["start"] = pd.to_datetime(df["start"])
@@ -79,7 +74,7 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load(df: pd.DataFrame, conn: sqlite3.Connection) -> None:
-    """TODO (you): run sql/schema.sql, then insert rows into your tables."""
+    """Rebuild the tables from sql/schema.sql, then insert the cleaned rows."""
     conn.executescript(
     "DROP TABLE IF EXISTS financials;"
     "DROP TABLE IF EXISTS metrics;"

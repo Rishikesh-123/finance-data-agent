@@ -1,9 +1,4 @@
--- TODO (you): each query should return 0 rows when the data is healthy.
--- Ideas:
---   * duplicate (company, period, metric) rows
---   * negative revenue
---   * Q1+Q2+Q3+Q4 revenue that doesn't tie to the 10-K annual total (within 0.5%)
---   * companies with gaps in their quarter sequence
+-- Data-quality checks, run by hand against finance.db.
 
 -- Check 1: missing quarters. Two neighbouring quarters more than 110 days apart means one is missing.
 -- Known result: 5 rows (AAPL, AMZN, GOOGL, META, NVDA): the SEC data really lacks those quarters. Microsoft used to be a 6th row until clean() was fixed to filter 10-K years before removing duplicates.

@@ -2,13 +2,13 @@
 
 Run:  python -m agent.ask "Which company grew revenue fastest last quarter?"
 
-TODO (you), in order:
+Steps:
  1. schema_text(): read table and view definitions from sqlite_master so the
     model sees exactly what exists.
  2. generate_sql(question): send schema + question to the LLM and ask for one
-    SQLite SELECT only. Keep the prompt in this file so you can explain it.
- 3. validate with agent.guard.validate_sql, run on readonly_connection.
- 4. Print the table, then agent.charts.choose_chart / draw.
+    SQLite SELECT only.
+ 3. run_query(sql): validate with agent.guard.validate_sql, run on readonly_connection.
+ 4. answer(question): the whole chain, plus agent.charts.choose_chart / draw.
 """
 import sys
 import pandas as pd
