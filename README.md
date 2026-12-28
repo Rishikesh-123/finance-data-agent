@@ -151,7 +151,7 @@ The key lives only in `.env`, which is git-ignored, or in the hosting service's 
 | `dashboard/` | Streamlit app (Overview, Ask the agent, Compare, About) |
 | `data/` | `sec_facts.csv`, the SEC figures that `finance.db` was built from |
 | `tests/` | Guard, growth, SEC-match, rebuild and replay tests, and 30 accuracy questions with their answer key and the script that runs them |
-| `docs/` | Business question, cleaning log, sample questions |
+| `docs/` | [One-page finding](docs/latest_quarter_finding.md), business question, cleaning log, sample questions |
 
 ## Limitations
 

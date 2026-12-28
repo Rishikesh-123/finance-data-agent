@@ -121,6 +121,10 @@ with right:
         unsafe_allow_html=True,
     )
 
+with panel("finding"):
+    panel_header("What I found in the latest quarter", "Nvidia sells less than Amazon but keeps far more of each sale")
+    st.markdown(f"[Read the one-page finding]({GITHUB_URL}/blob/main/docs/latest_quarter_finding.md)")
+
 score, *older = load_scores()
 with panel("score"):
     panel_header(
