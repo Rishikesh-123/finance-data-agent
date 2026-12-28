@@ -6,6 +6,10 @@ Ask questions about Apple, Microsoft, Alphabet, Amazon, Meta and Nvidia in plain
 
 **Live demo:** https://finance-data-agent.streamlit.app/
 
+The app is on free hosting, which goes to sleep when nobody visits. If you see a sleep message, press the button to wake it and wait a minute.
+
+![The Overview page: revenue, growth, margins and SEC filing links for six companies](docs/images/overview.png)
+
 > When an API key is set in the app's private settings, each visit allows 3 questions of your own (reloading the page starts a new visit), up to 50 a day for everyone together, because each one costs about half a cent. After that, the app replays saved answers. The key is never in this repository.
 
 ## The problem
@@ -168,4 +172,4 @@ Python, pandas, SQLite, sqlglot, matplotlib, Streamlit, Plotly, pytest, and an A
 
 ## Credits
 
-Built by Rishikesh-123 (Rishi) as a learning and portfolio project. Data: U.S. Securities and Exchange Commission (EDGAR). The project was built with AI assistance: Claude (Anthropic) for guidance, code review and explanations, and Antigravity for dashboard styling.
+Built by Rishikesh-123 (Rishi) as a learning and portfolio project. Data: U.S. Securities and Exchange Commission (EDGAR). The project was built with AI assistance: Claude (Anthropic) wrote much of the code, tests and documentation and explained it along the way, and Antigravity helped with dashboard styling. Rishi set the goals, ran the accuracy tests, checked 10 of the answers by hand in SEC filings, and reviewed and merged the changes.
