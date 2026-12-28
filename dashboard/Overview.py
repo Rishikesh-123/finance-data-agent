@@ -13,7 +13,7 @@ sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 
 from agent.guard import readonly_connection
 from config import DB_PATH
-from dashboard.filings import filing_url, filings_for
+from dashboard.filings import FILING_NOTE, filing_url, filings_for
 from dashboard.style import (
     COLORS,
     NAMES,
@@ -114,7 +114,11 @@ kpi_strip(
     ]
 )
 
-chart_left, chart_right = st.columns(2, gap="medium")
+data_note(FILING_NOTE)
+
+# The CSS puts these under each other when the page is too narrow for two readable charts.
+with st.container(key="chart_pair"):
+    chart_left, chart_right = st.columns(2, gap="medium")
 
 with chart_left:
     with panel("growth"):
@@ -173,6 +177,7 @@ with chart_right:
                     marker=dict(color=color, size=12),
                     text=[f"{value:.1f}%" for value in by_margin[column]],
                     textposition=side,
+                    cliponaxis=False,  # never cut a digit off a label: 13.9% must not read 3.9%
                     hovertemplate="%{y}: %{x:.1f}%<extra>" + name + "</extra>",
                 )
             )

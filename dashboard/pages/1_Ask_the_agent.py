@@ -23,13 +23,13 @@ from agent.charts import choose_chart
 from agent.live import MAX_QUESTION_LENGTH, QUESTIONS_PER_VISIT, DailyLimit, answer_live
 from dashboard.answers import (
     answer_sentence,
+    asked_metrics,
     company_column,
-    main_metric,
     readable_table,
     time_column,
 )
 from dashboard.filings import filings_for_answer, show_filings
-from dashboard.style import NAME_COLORS, footer, headline, hero, panel, panel_header, section_heading, show_chart, sidebar_note
+from dashboard.style import NAME_COLORS, data_note, footer, headline, hero, panel, panel_header, section_heading, show_chart, sidebar_note
 
 st.set_page_config(page_title="Ask the agent", page_icon="💬", layout="wide")
 
@@ -80,11 +80,11 @@ def result_table(entry: dict) -> pd.DataFrame:
     return pd.DataFrame(entry.get("rows", []), columns=names)
 
 
-def answer_chart(df: pd.DataFrame, question: str):
-    """Draw the figure the answer sentence talks about, or return None when a chart makes no sense."""
-    kind, metric = choose_chart(df), main_metric(df, question)
+def answer_chart(df: pd.DataFrame, metric: str):
+    """Draw one figure from the answer, or return None when a chart makes no sense."""
+    kind = choose_chart(df)
     company, time = company_column(df), time_column(df)
-    if kind == "table" or metric is None:
+    if kind == "table":
         return None
     x = time if kind == "line" else company or time
     if x is None:
@@ -125,6 +125,34 @@ def answer_chart(df: pd.DataFrame, question: str):
     return fig
 
 
+def show_charts(df: pd.DataFrame, question: str, key: str) -> None:
+    """One chart for each figure the answer sentence talks about, two to a row."""
+    metrics = asked_metrics(df, question)
+    figs = [fig for fig in (answer_chart(df, metric) for metric in metrics) if fig is not None]
+    if len(figs) == 1:
+        show_chart(figs[0], key=f"chart_{key}")
+        return
+    match_scales(figs)
+    for start in range(0, len(figs), 2):
+        for place, (column, fig) in enumerate(zip(st.columns(2, gap="medium"), figs[start : start + 2])):
+            with column:
+                show_chart(fig, key=f"chart_{key}_{start + place}")
+
+
+def match_scales(figs: list) -> None:
+    """Give charts in the same unit the same scale, so a small figure doesn't look as big as a large one."""
+    units = {}
+    for fig in figs:
+        title = fig.layout.yaxis.title.text or ""
+        units.setdefault(title[title.rfind("(") :] if "(" in title else title, []).append(fig)
+    for same_unit in units.values():
+        values = [float(v) for fig in same_unit for trace in fig.data for v in trace.y]
+        low, high = min(0.0, *values), max(0.0, *values)
+        room = (high - low) * 0.1
+        for fig in same_unit:
+            fig.update_yaxes(range=[low - room if low < 0 else 0, high + room])
+
+
 def show_table(df: pd.DataFrame) -> None:
     data, formats = readable_table(df)
     config = {name: st.column_config.NumberColumn(format=number) for name, number in formats.items()}
@@ -146,9 +174,7 @@ def show_result(entry: dict, key: str) -> None:
         st.info("The query ran, but the database has no matching rows.")
         return
     headline(answer_sentence(df, entry["question"]))
-    chart = answer_chart(df, entry["question"])
-    if chart is not None:
-        show_chart(chart, key=f"chart_{key}")
+    show_charts(df, entry["question"], key)
     if len(df) > 1:
         show_table(df)
     show_sources(entry)
@@ -258,7 +284,7 @@ def live_section(api_key: str) -> None:
                     )
                 with c_btn:
                     st.form_submit_button("Ask", type="primary", width="stretch", on_click=submit_question)
-            st.caption("Questions are saved in the app's private log, so please don't type personal information.")
+            st.caption(f"Up to {MAX_QUESTION_LENGTH} characters. Questions are saved in the app's private log, so please don't type personal information.")
         if message:
             st.warning(message)
 
@@ -295,6 +321,11 @@ hero(
     "Ask the agent",
     "Ask in plain English. The AI looks it up in the database and gives you the answer, with a chart when it helps.",
     tag="Live" if live_key else "Saved answers",
+)
+
+data_note(
+    "The database holds only 4 figures for each company and quarter: revenue, cost of revenue, operating income "
+    "and net income. Margins and growth are worked out from these. Anything else, such as share prices, isn't there."
 )
 
 if live_key:

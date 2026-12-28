@@ -9,6 +9,10 @@ from config import COMPANIES, DB_PATH
 from dashboard.answers import company_column, kind_of, short_date
 from dashboard.style import NAMES
 
+FILING_NOTE = (
+    "Each filing link opens a list of files on sec.gov. Open the first .htm file, "
+    "the one whose type matches the link (10-Q or 10-K): that is the report."
+)
 FIGURES = {
     "revenue": "Revenue",
     "cost_of_revenue": "Cost of revenue",
@@ -109,6 +113,7 @@ def show_filings(parts: pd.DataFrame) -> None:
             "Filed": pd.to_datetime(parts["filed"]),
         }
     )
+    st.caption(FILING_NOTE)
     day = st.column_config.DateColumn(format="MMM D, YYYY")
     st.dataframe(
         table,
@@ -123,6 +128,5 @@ def show_filings(parts: pd.DataFrame) -> None:
         },
     )
     st.caption(
-        "Each link opens the filing's page on sec.gov. The first document there is the report. "
         "Most companies don't report the fourth quarter on its own, so it is worked out as the full year minus the other three quarters."
     )
