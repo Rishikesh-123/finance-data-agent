@@ -1,7 +1,5 @@
 # Nvidia sells less than Amazon but keeps far more of each sale
 
-*The ideas are mine. AI helped me with the wording.*
-
 **What I noticed.** Amazon sold much more than Nvidia in its latest quarter, but Nvidia made much more operating profit.
 
 | | Amazon | Nvidia |
