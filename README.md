@@ -172,4 +172,4 @@ Python, pandas, SQLite, sqlglot, matplotlib, Streamlit, Plotly, pytest, and an A
 
 ## Credits
 
-Built by Rishikesh-123 (Rishi) as a learning and portfolio project. Data: U.S. Securities and Exchange Commission (EDGAR). The project was built with AI assistance: Claude (Anthropic) wrote much of the code, tests and documentation and explained it along the way, and Antigravity helped with dashboard styling. Rishi set the goals, ran the accuracy tests, checked 10 of the answers by hand in SEC filings, and reviewed and merged the changes.
+Built by Rishikesh-123 (Rishi) as a learning and portfolio project. Data: U.S. Securities and Exchange Commission (EDGAR). Developed with AI assistance.
