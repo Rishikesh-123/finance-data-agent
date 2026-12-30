@@ -106,6 +106,13 @@ def test_visitor_gets_three_questions_then_a_thank_you(monkeypatch, page):
     assert not app.exception and len(calls) == 3
 
 
+def test_two_figures_get_two_charts(monkeypatch, page):
+    fake_ai(monkeypatch, "SELECT ticker, revenue, operating_income FROM v_quarterly WHERE period_end = '2026-09-30'")
+    app = ask(page.run(), "Compare revenue and operating income")
+    assert not app.exception
+    assert len(app.get("plotly_chart")) == 2
+
+
 def test_a_problem_reaching_the_ai_does_not_use_up_a_question(monkeypatch, page):
     fake_ai(monkeypatch, anthropic.AnthropicError("down"))
     app = page.run()

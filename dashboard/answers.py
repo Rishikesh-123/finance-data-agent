@@ -141,6 +141,37 @@ def main_metric(df: pd.DataFrame, question: str = "") -> str | None:
     return (growth or tied)[-1]
 
 
+def plain_words(text: str) -> set[str]:
+    """The words of a question or a column name, with the usual names for each figure made the same."""
+    text = re.sub(r"[^a-z]+", " ", text.lower())
+    # "Cost of revenue" is a figure of its own, not a mention of revenue.
+    text = re.sub(r"\bcosts? of (revenue|sales|goods sold)\b|\bcosts?\b", "costofrevenue", text)
+    text = re.sub(r"\boperating profits?\b", "operating income", text)
+    # Profit on its own means net income here, as opposed to gross or operating profit, or a margin.
+    text = re.sub(r"(?<!operating )(?<!gross )(?<!net )\b(profits?|earnings|income)\b(?! margin)", "net income", text)
+    text = re.sub(r"\bnet (profits?|earnings)\b(?! margin)", "net income", text)
+    return {SAME_WORDS.get(word, word) for word in text.split()}
+
+
+def asked_metrics(df: pd.DataFrame, question: str = "") -> list[str]:
+    """Every figure the question names, in table order. With fewer than two, just the main one."""
+    main = main_metric(df, question)
+    if main is None:
+        return []
+    asked = plain_words(question)
+    named = []
+    for column in metric_columns(df):
+        words = plain_words(column) - FILLER_WORDS
+        if words and words <= asked and df[column].notna().all():
+            named.append(column)
+    # "Revenue growth" is one figure. "Revenue and growth" is two.
+    if any("growth" in c.lower() for c in named):
+        two = r"\b(revenues?|sales)\s*(,|&|and\b|plus\b)|\b(growth|grew|grow)\s*(,|&|and\b|plus\b)[^,&]*\b(revenues?|sales)\b"
+        if not re.search(two, question.lower()):
+            return [main]
+    return named if len(named) > 1 and main in named else [main]
+
+
 def company_column(df: pd.DataFrame) -> str | None:
     return next((c for c in df.columns if kind_of(c) == "company"), None)
 
@@ -196,15 +227,45 @@ def from_to(rows: pd.DataFrame, metric: str, time: str, who: str) -> str:
     )
 
 
+def compare_companies(df: pd.DataFrame, metrics: list[str], company: str) -> str | None:
+    """Who is highest and lowest on each of several figures. None when there is a tie."""
+    parts = []
+    for metric in metrics:
+        top, low = df.loc[df[metric].idxmax()], df.loc[df[metric].idxmin()]
+        if (df[metric] == top[metric]).sum() > 1 or (df[metric] == low[metric]).sum() > 1:
+            return None
+        most, least = show_value(metric, top[metric]), show_value(metric, low[metric])
+        first, last = company_name(top[company]), company_name(low[company])
+        if len(df) == 2:
+            parts.append(f"{first} has the higher {lower_label(metric)}, {most} against {last}'s {least}.")
+        else:
+            parts.append(f"{first} has the highest {lower_label(metric)}, {most}, and {last} has the lowest, {least}.")
+    return ("" if len(df) == 2 else f"Of these {len(df)} companies, ") + " ".join(parts)
+
+
+def changes_over_time(rows: pd.DataFrame, metrics: list[str], time: str, who: str) -> str:
+    """How each of several figures moved between the first and last date, in one sentence."""
+    ordered = rows.sort_values(time)
+    start, end = ordered.iloc[0], ordered.iloc[-1]
+    moves = [
+        f"{lower_label(m)} went from {show_value(m, start[m])} to {show_value(m, end[m])}" for m in metrics
+    ]
+    text = f"Between {short_date(start[time])} and {short_date(end[time])}, "
+    return text + (f"{who}'s " if who else "") + join_words(moves) + "."
+
+
 def answer_sentence(df: pd.DataFrame, question: str = "") -> str:
-    """Say what the rows show, in one plain sentence."""
+    """Say what the rows show, in plain sentences that cover every figure the question names."""
     if len(df) == 1:
         return one_row_sentence(df)
+    metrics = asked_metrics(df, question)
     metric, company, time = main_metric(df, question), company_column(df), time_column(df)
     fallback = f"The answer has {len(df)} rows. They are in the table below."
     if metric is None:
         return fallback
     if company and df[company].nunique() == len(df):
+        if len(metrics) > 1:
+            return compare_companies(df, metrics, company) or fallback
         top, low = df.loc[df[metric].idxmax()], df.loc[df[metric].idxmin()]
         if (df[metric] == top[metric]).sum() > 1 or (df[metric] == low[metric]).sum() > 1:
             return fallback
@@ -217,11 +278,17 @@ def answer_sentence(df: pd.DataFrame, question: str = "") -> str:
     if time is None or df[time].isna().any():
         return fallback
     if company is None:
+        if len(metrics) > 1 and df[time].is_unique:
+            return changes_over_time(df, metrics, time, "")
         return from_to(df, metric, time, label(metric)) if df[time].is_unique else fallback
     # Up to three companies over time: one short sentence each. More than that is easier to see in the chart.
     groups = [rows for _, rows in df.groupby(company, sort=False)]
     if len(groups) > 3 or any(len(rows) < 2 or not rows[time].is_unique for rows in groups):
         return fallback
+    if len(metrics) > 1:
+        return " ".join(
+            changes_over_time(rows, metrics, time, company_name(rows[company].iloc[0])) for rows in groups
+        )
     return " ".join(
         from_to(rows, metric, time, f"{company_name(rows[company].iloc[0])}'s {lower_label(metric)}") for rows in groups
     )

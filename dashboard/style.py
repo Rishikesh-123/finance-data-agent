@@ -202,6 +202,15 @@ section[data-testid="stSidebar"] > div {
 .kpi-source a { color: #1d4ed8; }
 .kpi-line strong { color: #0f172a; }
 
+/* Two charts side by side need room for their labels, so on a narrow page they go under each other */
+.st-key-chart_pair { container-type: inline-size; }
+@container (max-width: 660px) {
+    .st-key-chart_pair [data-testid="stColumn"] { min-width: 100%; }
+}
+
+/* Streamlit's "Press Enter to submit" hint sits on top of long text in the box. The Ask button is next to it. */
+[data-testid="InputInstructions"] { display: none; }
+
 /* White bordered panel look for chart containers and tables */
 [class*="st-key-panel_"] {
     background: #ffffff;

@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dashboard.answers import answer_sentence, kind_of, label, main_metric, money, readable_table  # noqa: E402
+from dashboard.answers import answer_sentence, asked_metrics, kind_of, label, main_metric, money, readable_table  # noqa: E402
 from dashboard.style import CSS_RULES  # noqa: E402
 
 DEMO = json.loads((ROOT / "dashboard" / "demo" / "answers.json").read_text(encoding="utf-8"))
@@ -132,6 +132,44 @@ def test_two_companies_over_time_get_a_sentence_each():
     assert text == (
         "Nvidia's revenue went from $96.0 billion (Jul 26, 2026) to $115.8 billion (Oct 25, 2026). "
         "Microsoft's revenue went from $90.0 billion (Jun 30, 2026) to $92.3 billion (Sep 30, 2026)."
+    )
+
+
+TWO_COMPANIES = pd.DataFrame(
+    [["AMZN", "2026-09-30", 201944000000, 28076000000], ["NVDA", "2026-10-25", 115844000000, 77520000000]],
+    columns=["ticker", "period_end", "revenue", "operating_income"],
+)
+
+
+@pytest.mark.parametrize(
+    "question, columns, figures",
+    [
+        ("Compare Amazon and Nvidia's revenue and operating income", ["revenue", "operating_income"], None),
+        ("Compare sales and operating profit", ["revenue", "operating_income"], None),
+        ("Compare revenue and profit", ["revenue", "operating_income", "net_income"], ["revenue", "net_income"]),
+        ("Compare operating income", ["revenue", "operating_income"], ["operating_income"]),
+        ("Compare cost of revenue", ["revenue", "cost_of_revenue"], ["cost_of_revenue"]),
+        ("Compare revenue growth", ["revenue", "yoy_growth_pct"], ["yoy_growth_pct"]),
+        ("Compare revenue and growth", ["revenue", "yoy_growth_pct"], None),
+        ("Compare gross and operating margins", ["gross_margin_pct", "operating_margin_pct"], None),
+        ("Compare them", ["revenue", "operating_income"], ["operating_income"]),  # names none, so the last one
+    ],
+)
+def test_every_figure_the_question_names_is_covered(question, columns, figures):
+    df = pd.DataFrame([["AMZN", *range(1, len(columns) + 1)], ["NVDA", *range(11, len(columns) + 11)]], columns=["ticker", *columns])
+    assert asked_metrics(df, question) == (figures or columns)
+
+
+def test_sentence_covers_two_figures():
+    question = "Compare Amazon and Nvidia's revenue and operating income"
+    assert answer_sentence(TWO_COMPANIES, question) == (
+        "Amazon has the higher revenue, $201.9 billion against Nvidia's $115.8 billion. "
+        "Nvidia has the higher operating income, $77.5 billion against Amazon's $28.1 billion."
+    )
+    year_ago = TWO_COMPANIES.assign(period_end=["2025-09-30", "2025-10-26"], revenue=[180169000000, 57006000000])
+    assert answer_sentence(pd.concat([year_ago, TWO_COMPANIES]), question).startswith(
+        "Between Sep 30, 2025 and Sep 30, 2026, Amazon's revenue went from $180.2 billion to $201.9 billion "
+        "and operating income went from "
     )
 
 
